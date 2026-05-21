@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Box, Text, useApp } from "ink";
+import { Box, Text, useApp, useInput } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
 import Spinner from "ink-spinner";
@@ -355,7 +355,7 @@ export const App: React.FC = () => {
         <Box flexDirection="column" padding={1}>
           <Text color="red" bold>Install failed:</Text>
           <Text>{error}</Text>
-          <ExitAfter exit={exit} ms={200} />
+          <WaitForKey exit={exit} />
         </Box>
       );
     }
@@ -375,7 +375,7 @@ export const App: React.FC = () => {
             <Text dimColor>Credentials also written to .env.</Text>
           </>
         )}
-        <ExitAfter exit={exit} ms={500} />
+        <WaitForKey exit={exit} />
       </Box>
     );
   }
@@ -391,6 +391,22 @@ const ExitAfter: React.FC<{ exit: () => void; ms?: number }> = ({ exit, ms = 300
     return () => clearTimeout(t);
   }, [exit, ms]);
   return null;
+};
+
+// Final-screen exit: wait for a keypress so the admin password + URL stay on
+// screen until the operator is ready. A long safety-net timeout prevents a
+// permanent hang if stdin is somehow unreadable.
+const WaitForKey: React.FC<{ exit: () => void }> = ({ exit }) => {
+  useInput(() => exit());
+  useEffect(() => {
+    const t = setTimeout(() => exit(), 600_000);
+    return () => clearTimeout(t);
+  }, [exit]);
+  return (
+    <Box marginTop={1}>
+      <Text dimColor>Press any key to finish.</Text>
+    </Box>
+  );
 };
 
 const PromptStep: React.FC<{
