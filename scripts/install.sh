@@ -2,12 +2,14 @@
 #
 # AgentHub v2 install script.
 #
-# Wraps three steps behind one command so the README can say "clone + run":
-#   1. pnpm install the installer package
-#   2. docker build both images locally (server + workspace) unless the caller
-#      pins prebuilt tags via AGENTHUB_SERVER_IMAGE and AGENTHUB_WORKSPACE_IMAGE
-#   3. Runs the installer — TUI by default, `--non-interactive` passes through
+# Wraps the bootstrap behind one command so the README can say "clone + run":
+#   1. pnpm install + build the installer package
+#   2. Runs the installer — TUI by default, `--non-interactive` passes through
 #      to the Node process and consumes env vars instead.
+#
+# The docker image builds (server / workspace / updater) now run inside the
+# installer engine, not here; it reads AGENTHUB_SERVER_IMAGE and
+# AGENTHUB_WORKSPACE_IMAGE to skip any image pinned to a published tag.
 #
 # Exit codes: same as the installer (0=ok, 2=missing required env var,
 # 3=install failure). Prereq failures surface as 1.
@@ -53,39 +55,28 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "=== pnpm install ==="
-pnpm install --filter '@agenthub/installer...' --prefer-offline 2>&1 | tail -5
-
-echo "=== building installer ==="
-pnpm --filter @agenthub/installer build 2>&1 | tail -3
-
-# Build images unless the caller pinned published tags.
-SERVER_IMAGE="${AGENTHUB_SERVER_IMAGE:-agenthubv2-server:local}"
-WORKSPACE_IMAGE="${AGENTHUB_WORKSPACE_IMAGE:-agenthubv2-workspace:local}"
-export AGENTHUB_SERVER_IMAGE="$SERVER_IMAGE"
-export AGENTHUB_WORKSPACE_IMAGE="$WORKSPACE_IMAGE"
-
-# Baked into each image as org.agenthub.git-sha label + (for server)
-# AGENTHUB_GIT_SHA env var. scripts/agenthub reads the label to detect
-# image drift and the /api/health endpoint reports the env var so
-# post-update probes can confirm the running container is on the new image.
-GIT_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-
-if [[ "$SERVER_IMAGE" == "agenthubv2-server:local" ]]; then
-  echo "=== docker build server (agenthubv2-server:local) ==="
-  docker build --build-arg "GIT_SHA=$GIT_SHA" -f docker/Dockerfile.server -t "$SERVER_IMAGE" . | tail -3
+# Bootstrap the installer package quietly. Verbose output (pnpm + build) goes
+# to a log; on success we print one line, on failure we surface the log path
+# plus a tail so the operator can diagnose without scrolling a wall of output.
+INSTALL_LOG="${TMPDIR:-/tmp}/agenthub-bootstrap-$(date +%s).log"
+printf 'Preparing installer… '
+if pnpm install --filter '@agenthub/installer...' --prefer-offline >>"$INSTALL_LOG" 2>&1 \
+   && pnpm --filter @agenthub/installer build >>"$INSTALL_LOG" 2>&1; then
+  printf 'done\n'
+else
+  printf 'FAILED\n' >&2
+  echo "See $INSTALL_LOG" >&2
+  tail -20 "$INSTALL_LOG" >&2
+  exit 1
 fi
 
-if [[ "$WORKSPACE_IMAGE" == "agenthubv2-workspace:local" ]]; then
-  echo "=== docker build workspace (agenthubv2-workspace:local) ==="
-  docker build --build-arg "GIT_SHA=$GIT_SHA" -f docker/Dockerfile.agent-workspace -t "$WORKSPACE_IMAGE" . | tail -3
-fi
-
-# Updater image is tiny (alpine + git + docker-cli) — always build locally,
-# no registry push. The web-UI "Update" button runs this image as a one-shot
-# to invoke the same agenthub CLI the operator uses from the host.
-echo "=== docker build updater (agenthubv2-updater:local) ==="
-docker build -q --build-arg "GIT_SHA=$GIT_SHA" -f docker/Dockerfile.updater -t agenthubv2-updater:local . | tail -3
+# The Ink installer engine builds the docker images (server / workspace /
+# updater) itself, so the shell no longer shells out to `docker build`. We
+# still resolve + export the image tags: the engine reads them via
+# imageBuildSpecs(process.env) to skip building any image pinned to a
+# published tag (an unset tag means "build :local").
+export AGENTHUB_SERVER_IMAGE="${AGENTHUB_SERVER_IMAGE:-agenthubv2-server:local}"
+export AGENTHUB_WORKSPACE_IMAGE="${AGENTHUB_WORKSPACE_IMAGE:-agenthubv2-workspace:local}"
 
 # --- Install the `agenthub` CLI onto PATH + state file ---------------------
 # Gives the operator a single command for update/status/logs/restart after
