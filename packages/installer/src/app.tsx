@@ -10,7 +10,17 @@ import {
 } from "./lib/config.js";
 import type { AccessMode } from "./lib/access/types.js";
 import { checkPrereqs, type PrereqResult } from "./lib/prereq.js";
-import { runInstall, type InstallArtifacts } from "./run.js";
+import { TaskStore, type TaskState } from "./lib/engine/task-store.js";
+import { openInstallLog, type InstallLog } from "./lib/engine/log-file.js";
+import {
+  imageBuildSpecs,
+  runBuilds,
+  runBringup,
+  type InstallArtifacts,
+  type ImageBuildSpec,
+} from "./lib/engine/install-engine.js";
+import { StepList } from "./components/StepList.js";
+import { BuildPanel } from "./components/BuildPanel.js";
 
 type Step =
   | "welcome"
@@ -32,9 +42,37 @@ export const App: React.FC = () => {
   const [step, setStep] = useState<Step>("welcome");
   const [cfg, setCfg] = useState<InstallConfig>(() => emptyConfig());
   const [prereq, setPrereq] = useState<PrereqResult | null>(null);
-  const [logs, setLogs] = useState<string[]>([]);
   const [artifacts, setArtifacts] = useState<InstallArtifacts | null>(null);
   const [error, setError] = useState<string>("");
+
+  // Engine: one install log + one build store for the whole session.
+  const logRef = React.useRef<InstallLog | null>(null);
+  if (!logRef.current) logRef.current = openInstallLog();
+  const buildSpecsRef = React.useRef<ImageBuildSpec[]>(imageBuildSpecs(process.env));
+  const buildStoreRef = React.useRef(
+    new TaskStore(buildSpecsRef.current.map((s) => ({ id: s.id, label: s.label }))),
+  );
+  const [buildTasks, setBuildTasks] = useState<TaskState[]>(() => buildStoreRef.current.snapshot());
+  const [buildError, setBuildError] = useState<string>("");
+
+  useEffect(() => {
+    const unsub = buildStoreRef.current.subscribe(() =>
+      setBuildTasks(buildStoreRef.current.snapshot()),
+    );
+    return unsub;
+  }, []);
+
+  // Start background builds once, after prereqs pass, using the repo checkout.
+  const buildsStarted = React.useRef(false);
+  useEffect(() => {
+    if (step === "prereq" || step === "welcome") return;
+    if (buildsStarted.current) return;
+    buildsStarted.current = true;
+    runBuilds(buildSpecsRef.current, buildStoreRef.current, logRef.current!, process.cwd()).catch(
+      (err: unknown) =>
+        setBuildError(err instanceof Error ? (err.message.split("\n")[0] ?? err.message) : "build failed"),
+    );
+  }, [step]);
 
   // Auto-advance the welcome step after a tick so the banner is visible.
   useEffect(() => {
@@ -97,7 +135,7 @@ export const App: React.FC = () => {
 
   if (step === "mode") {
     return (
-      <Box flexDirection="column" padding={1}>
+      <WithBuilds tasks={buildTasks}>
         <Text bold>How should AgentHub provision workspace containers?</Text>
         <SelectInput
           items={[
@@ -109,21 +147,23 @@ export const App: React.FC = () => {
             setStep("domain");
           }}
         />
-      </Box>
+      </WithBuilds>
     );
   }
 
   if (step === "domain") {
     return (
-      <PromptStep
-        prompt="Domain (use 'localhost' for local-only):"
-        initial={cfg.domain}
-        onSubmit={(v) => {
-          const next = { ...cfg, domain: v.trim() || "localhost" };
-          setCfg(next);
-          setStep(next.domain === "localhost" ? "admin" : "access-mode");
-        }}
-      />
+      <WithBuilds tasks={buildTasks}>
+        <PromptStep
+          prompt="Domain (use 'localhost' for local-only):"
+          initial={cfg.domain}
+          onSubmit={(v) => {
+            const next = { ...cfg, domain: v.trim() || "localhost" };
+            setCfg(next);
+            setStep(next.domain === "localhost" ? "admin" : "access-mode");
+          }}
+        />
+      </WithBuilds>
     );
   }
 
@@ -225,21 +265,23 @@ export const App: React.FC = () => {
 
   if (step === "admin") {
     return (
-      <PromptStep
-        prompt="Admin password (leave blank to generate a random one):"
-        initial={cfg.adminPassword}
-        mask
-        onSubmit={(v) => {
-          setCfg({ ...cfg, adminPassword: v });
-          setStep("confirm");
-        }}
-      />
+      <WithBuilds tasks={buildTasks}>
+        <PromptStep
+          prompt="Admin password (leave blank to generate a random one):"
+          initial={cfg.adminPassword}
+          mask
+          onSubmit={(v) => {
+            setCfg({ ...cfg, adminPassword: v });
+            setStep("confirm");
+          }}
+        />
+      </WithBuilds>
     );
   }
 
   if (step === "confirm") {
     return (
-      <Box flexDirection="column" padding={1}>
+      <WithBuilds tasks={buildTasks}>
         <Text bold>Ready to install with:</Text>
         <Text>  mode: {cfg.mode}</Text>
         <Text>  domain: {cfg.domain}</Text>
@@ -255,22 +297,36 @@ export const App: React.FC = () => {
         {cfg.mode === "dokploy-remote" && (
           <Text>  Dokploy: {cfg.dokployUrl}</Text>
         )}
-        <Box marginTop={1}>
-          <SelectInput
-            items={[
-              { label: "Install now", value: "go" },
-              { label: "Quit", value: "exit" },
-            ]}
-            onSelect={(item) => {
-              if (item.value === "exit") {
-                exit();
-              } else {
-                setStep("run");
-              }
-            }}
-          />
-        </Box>
-      </Box>
+        {buildError ? (
+          <Box flexDirection="column" marginTop={1}>
+            <Text color="red" bold>Image build failed — cannot install:</Text>
+            <Text color="red">{buildError}</Text>
+            <Text dimColor>Full log: {logRef.current!.path}</Text>
+            <Box marginTop={1}>
+              <SelectInput items={[{ label: "Quit", value: "exit" }]} onSelect={() => exit()} />
+            </Box>
+          </Box>
+        ) : (
+          <Box marginTop={1}>
+            <SelectInput
+              items={[
+                { label: "Install now", value: "go" },
+                { label: "Quit", value: "exit" },
+              ]}
+              onSelect={(item) => {
+                if (item.value === "exit") {
+                  exit();
+                } else if (buildError) {
+                  setError(`Image build failed:\n${buildError}\n\nFull log: ${logRef.current!.path}`);
+                  setStep("done");
+                } else {
+                  setStep("run");
+                }
+              }}
+            />
+          </Box>
+        )}
+      </WithBuilds>
     );
   }
 
@@ -278,7 +334,9 @@ export const App: React.FC = () => {
     return (
       <RunStep
         cfg={cfg}
-        onLog={(line) => setLogs((l) => [...l.slice(-8), line])}
+        log={logRef.current!}
+        buildStore={buildStoreRef.current}
+        buildSpecs={buildSpecsRef.current}
         onDone={(art) => {
           setArtifacts(art);
           setStep("done");
@@ -287,7 +345,6 @@ export const App: React.FC = () => {
           setError(msg);
           setStep("done");
         }}
-        logs={logs}
       />
     );
   }
@@ -521,38 +578,104 @@ const DokployRemoteStep: React.FC<{
   );
 };
 
+const WithBuilds: React.FC<{ children: React.ReactNode; tasks: TaskState[] }> = ({
+  children,
+  tasks,
+}) => (
+  <Box padding={1}>
+    <Box flexDirection="column">{children}</Box>
+    <BuildPanel tasks={tasks} />
+  </Box>
+);
+
+const BRINGUP: { id: string; label: string }[] = [
+  { id: "config", label: "Write config" },
+  { id: "pull", label: "Pull images" },
+  { id: "up", label: "Start services" },
+  { id: "bootstrap", label: "Bootstrap Infisical" },
+  { id: "recreate", label: "Restart server" },
+];
+
+/**
+ * Resolve once all build specs reach `done`; reject as soon as any reaches
+ * `failed`. Subscribes to the store and tears the subscription down on settle
+ * via a `settled` guard so it can neither fire twice nor leak the listener.
+ */
+function waitForBuilds(store: TaskStore, specs: { id: string }[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let unsub: (() => void) | null = null;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (unsub) unsub();
+      fn();
+    };
+    const check = (): void => {
+      const snap = store.snapshot();
+      const status = (id: string): string | undefined => snap.find((t) => t.id === id)?.status;
+      if (specs.some((s) => status(s.id) === "failed")) {
+        finish(() => reject(new Error("image build failed — see log")));
+        return;
+      }
+      if (specs.every((s) => status(s.id) === "done")) {
+        finish(() => resolve());
+      }
+    };
+    unsub = store.subscribe(check);
+    check();
+  });
+}
+
+function failureTail(err: unknown, log: InstallLog): string {
+  const head = err instanceof Error ? err.message : String(err);
+  return `${head}\n\nFull log: ${log.path}`;
+}
+
 const RunStep: React.FC<{
   cfg: InstallConfig;
-  logs: string[];
-  onLog: (line: string) => void;
+  log: InstallLog;
+  buildStore: TaskStore;
+  buildSpecs: { id: string; label: string }[];
   onDone: (art: InstallArtifacts) => void;
   onError: (msg: string) => void;
-}> = ({ cfg, logs, onLog, onDone, onError }) => {
+}> = ({ cfg, log, buildStore, buildSpecs, onDone, onError }) => {
+  const bringupRef = React.useRef(new TaskStore(BRINGUP));
+  const [tasks, setTasks] = useState<TaskState[]>([
+    ...buildStore.snapshot(),
+    ...bringupRef.current.snapshot(),
+  ]);
   useEffect(() => {
+    const refresh = (): void =>
+      setTasks([...buildStore.snapshot(), ...bringupRef.current.snapshot()]);
+    const u1 = buildStore.subscribe(refresh);
+    const u2 = bringupRef.current.subscribe(refresh);
     let cancelled = false;
-    runInstall(cfg, onLog)
-      .then((art) => {
+    void (async () => {
+      try {
+        await waitForBuilds(buildStore, buildSpecs);
+        const art = await runBringup(cfg, bringupRef.current, log);
         if (!cancelled) onDone(art);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          const msg = err instanceof Error ? err.message : "unknown";
-          onError(msg);
-        }
-      });
+      } catch (err) {
+        if (!cancelled) onError(failureTail(err, log));
+      }
+    })();
     return () => {
       cancelled = true;
+      u1();
+      u2();
     };
-  }, [cfg, onDone, onError, onLog]);
+  }, [cfg, log, buildStore, buildSpecs, onDone, onError]);
 
   return (
     <Box flexDirection="column" padding={1}>
-      <Text>
-        <Spinner type="dots" /> Installing…
+      <Text bold>
+        <Spinner type="dots" /> Installing AgentHub…
       </Text>
-      {logs.map((line, i) => (
-        <Text key={i} dimColor>{line}</Text>
-      ))}
+      <StepList tasks={tasks} />
+      <Box marginTop={1}>
+        <Text dimColor>logs → {log.path}</Text>
+      </Box>
     </Box>
   );
 };

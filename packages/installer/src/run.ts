@@ -48,18 +48,7 @@ export async function runInstall(
   const envFile = writeEnvFile(final, composeDir);
   onLog(`wrote ${envFile}`);
 
-  // Generate compose/traefik.yml — Traefik's static config, mounted via
-  // base compose's --configfile. Always emitted.
-  writeTraefikConfig(final, composeDir, onLog);
-
-  // Generate compose/dynamic/redirect.yml — Traefik's dynamic config
-  // (http → https redirect router + middleware + stub service).
-  // Loaded via the file provider. Emitted for public mode only (lan = no HTTPS).
-  writeTraefikDynamicConfig(final, composeDir, onLog);
-
-  // Generate compose/traefik.override.yml — cert-resolver labels + DNS
-  // provider env vars for public mode. lan mode: no override file written.
-  writeTraefikOverride(final, composeDir, onLog);
+  writeTraefikConfigs(final, composeDir, onLog);
 
   onLog("pulling images…");
   await composePull({ composeDir, envFile, onLine: onLog });
@@ -149,6 +138,30 @@ export async function runInstallSimple(
 ): Promise<string> {
   const res = await runInstall(cfg, onLog);
   return res.url;
+}
+
+/**
+ * Write all three Traefik configs (static, dynamic redirect, override) in one
+ * call. Exported so the Ink install engine can reuse the exact same writers
+ * the headless runInstall path uses.
+ */
+export function writeTraefikConfigs(
+  cfg: InstallConfig,
+  composeDir: string,
+  onLog: (line: string) => void,
+): void {
+  // Generate compose/traefik.yml — Traefik's static config, mounted via
+  // base compose's --configfile. Always emitted.
+  writeTraefikConfig(cfg, composeDir, onLog);
+
+  // Generate compose/dynamic/redirect.yml — Traefik's dynamic config
+  // (http → https redirect router + middleware + stub service).
+  // Loaded via the file provider. Emitted for public mode only (lan = no HTTPS).
+  writeTraefikDynamicConfig(cfg, composeDir, onLog);
+
+  // Generate compose/traefik.override.yml — cert-resolver labels + DNS
+  // provider env vars for public mode. lan mode: no override file written.
+  writeTraefikOverride(cfg, composeDir, onLog);
 }
 
 function writeTraefikConfig(
