@@ -57,7 +57,10 @@ export function composeUp(opts: ComposeUpOptions): Promise<void> {
 // just drop the line so humans don't mistake it for a real error.
 const BENIGN_PULL_NOISE = /Error pull access denied for agenthubv2-[^ ]+, repository does not exist/;
 
-export function composePull(opts: ComposeUpOptions): Promise<void> {
+// How many times to retry a missing required image before giving up.
+const PULL_RETRIES = 3;
+
+export async function composePull(opts: ComposeUpOptions): Promise<void> {
   // --ignore-pull-failures so locally-built images (`agenthubv2-server:local`,
   // etc.) don't break the install. Registry pulls still happen for everything
   // else (Postgres, Redis, Traefik, Infisical).
@@ -68,7 +71,111 @@ export function composePull(opts: ComposeUpOptions): Promise<void> {
       opts.onLine?.(line);
     },
   };
-  return runCompose(["pull", "--ignore-pull-failures"], filtered);
+  await runCompose(["pull", "--ignore-pull-failures"], filtered);
+  // --ignore-pull-failures also swallows a *genuine* failure of a required
+  // registry image (e.g. a transient Docker Hub rate-limit on the large
+  // Infisical image). Without this guard, the subsequent `up --pull never`
+  // crashes with a cryptic "No such image". Verify+retry so the failure is
+  // visible and actionable here instead.
+  await verifyRequiredImages(opts);
+}
+
+/**
+ * Locally-built images carry the `:local` tag (`agenthubv2-server:local`,
+ * etc.) — they don't exist in any registry, so they're expected to be absent
+ * from a `docker pull` and present from the prior `docker build`. Every other
+ * image in the compose file is registry-backed and MUST be pulled.
+ */
+export function requiredRegistryImages(images: string[]): string[] {
+  return images
+    .map((ref) => ref.trim())
+    .filter((ref) => ref.length > 0 && !ref.endsWith(":local"));
+}
+
+/**
+ * After composePull, confirm every registry-backed image the compose file
+ * needs is actually present locally; retry-pull any that are missing. Throws a
+ * clear, actionable error if an image still can't be fetched, instead of
+ * letting `up --pull never` fail later with "No such image".
+ */
+export async function verifyRequiredImages(opts: ComposeUpOptions): Promise<void> {
+  const images = requiredRegistryImages(await listComposeImages(opts));
+  for (const ref of images) {
+    if (await imagePresent(ref)) continue;
+    opts.onLine?.(`Required image ${ref} missing after pull — retrying…`);
+
+    let pulled = false;
+    for (let attempt = 1; attempt <= PULL_RETRIES && !pulled; attempt++) {
+      try {
+        await pullImage(ref, opts.onLine);
+        pulled = await imagePresent(ref);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        opts.onLine?.(`pull ${ref} attempt ${attempt}/${PULL_RETRIES} failed: ${msg}`);
+        if (attempt < PULL_RETRIES) await delay(2000 * attempt);
+      }
+    }
+
+    if (!pulled) {
+      throw new Error(
+        `Required image "${ref}" failed to pull after ${String(PULL_RETRIES)} attempts. ` +
+          "This is usually a transient Docker Hub/network issue (rate-limit or hiccup) — " +
+          `the image tag itself is fine. Re-run the installer, or pull it manually first:\n  docker pull ${ref}`,
+      );
+    }
+    opts.onLine?.(`Required image ${ref} pulled.`);
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((res) => setTimeout(res, ms));
+}
+
+/** List the fully-resolved image refs the compose file references. */
+function listComposeImages(opts: ComposeUpOptions): Promise<string[]> {
+  return new Promise((resolvePromise, reject) => {
+    const proc = spawn(
+      "docker",
+      [...composeBaseArgs(opts), "config", "--images"],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let out = "";
+    let err = "";
+    proc.stdout.on("data", (c: Buffer) => (out += c.toString()));
+    proc.stderr.on("data", (c: Buffer) => (err += c.toString()));
+    proc.on("error", reject);
+    proc.on("close", (code) => {
+      if (code === 0) resolvePromise(out.split(/\r?\n/));
+      else reject(new Error(`docker compose config --images exited ${String(code)}: ${err.trim()}`));
+    });
+  });
+}
+
+/** True if the image is already in the local Docker image store. */
+function imagePresent(ref: string): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const proc = spawn("docker", ["image", "inspect", ref], { stdio: "ignore" });
+    proc.on("error", () => resolvePromise(false));
+    proc.on("close", (code) => resolvePromise(code === 0));
+  });
+}
+
+/** Pull a single image, surfacing failures (no --ignore-pull-failures here). */
+function pullImage(ref: string, onLine?: (line: string) => void): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const proc = spawn("docker", ["pull", ref], { stdio: ["ignore", "pipe", "pipe"] });
+    const forward = (chunk: Buffer): void => {
+      for (const line of chunk.toString().split(/\r?\n/)) {
+        if (line) onLine?.(line);
+      }
+    };
+    proc.stdout.on("data", forward);
+    proc.stderr.on("data", forward);
+    proc.on("error", reject);
+    proc.on("close", (code) =>
+      code === 0 ? resolvePromise() : reject(new Error(`docker pull ${ref} exited ${String(code)}`)),
+    );
+  });
 }
 
 export interface RecreateServiceOptions extends ComposeUpOptions {
@@ -125,13 +232,12 @@ function readComposeFiles(envFile: string): string[] | null {
   return m[1].split(":").filter((s) => s.length > 0);
 }
 
-function runCompose(
-  subcommand: string[],
-  opts: ComposeUpOptions,
-): Promise<void> {
-  // Honor COMPOSE_FILE from .env if set; fall back to base docker-compose.yml.
-  // Without this, the installer's own override is ignored by its own
-  // compose invocations.
+/**
+ * Build the shared `compose --env-file … -f …` argv prefix. Honors COMPOSE_FILE
+ * from .env if set; falls back to the base docker-compose.yml. Without this,
+ * the installer's own override is ignored by its own compose invocations.
+ */
+function composeBaseArgs(opts: ComposeUpOptions): string[] {
   const composeFiles = readComposeFiles(opts.envFile);
   const files: string[] = [];
   if (composeFiles) {
@@ -142,11 +248,17 @@ function runCompose(
   } else {
     files.push("-f", join(opts.composeDir, "docker-compose.yml"));
   }
+  return ["compose", "--env-file", opts.envFile, ...files];
+}
 
+function runCompose(
+  subcommand: string[],
+  opts: ComposeUpOptions,
+): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const proc = spawn(
       "docker",
-      ["compose", "--env-file", opts.envFile, ...files, ...subcommand],
+      [...composeBaseArgs(opts), ...subcommand],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
 
