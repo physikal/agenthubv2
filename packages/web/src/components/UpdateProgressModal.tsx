@@ -7,12 +7,13 @@
 // tear it down and the "is it still alive?" answer would be gone.
 //
 // Phase transitions (monotonic, never regress, enforced by PHASE_RANK):
-//   pulling    → building   when the /repo SHA moves (git reset --hard)
-//   building   → restarting when /api/admin/version starts failing
-//                           (compose up --force-recreate killed the server)
-//   restarting → done       when /api/admin/version succeeds again with
-//                           a new serverStartedAt
-//   any        → failed     after the caller's 20-min timeout
+//   pulling    → building   on the updater's `AGENTHUB_PHASE::building` marker
+//   building   → restarting on the `AGENTHUB_PHASE::restarting` marker (server
+//                           is about to be force-recreated)
+//   restarting → done       when /api/admin/version returns a new
+//                           serverStartedAt (the recreate landed)
+//   any        → failed     on the updater's non-zero exit, a stall, or the
+//                           caller's absolute time cap
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -50,17 +51,20 @@ export const STEPS: readonly Step[] = [
 
 export type StepStatus = "done" | "current" | "pending" | "failed";
 
-// When the overall phase is "failed", we mark the most-advanced non-
-// terminal step as failed (with a red ✗) rather than leaving the whole
-// checklist grey. Previously everything reset to "pending" on failure,
-// which made the modal look like nothing had run at all.
-export function stepStatus(step: Step["id"], phase: UpdatePhase): StepStatus {
+// When the overall phase is "failed", mark the step that was actually in
+// progress (failedStep) with a red ✗, earlier steps as done, and later steps
+// pending — so the checklist reflects how far the update really got. Falls
+// back to "pulling" only when the caller couldn't record where it failed.
+export function stepStatus(
+  step: Step["id"],
+  phase: UpdatePhase,
+  failedStep?: Step["id"],
+): StepStatus {
   if (phase === "done") return "done";
   if (phase === "failed") {
-    // Failure without a recorded sub-phase is rare (the reducer always
-    // tracks through pulling → building → restarting). If it happens,
-    // mark the first step as failed so the user sees where we got.
-    return step === "pulling" ? "failed" : "pending";
+    const at = failedStep ?? "pulling";
+    if (step === at) return "failed";
+    return PHASE_RANK[step] < PHASE_RANK[at] ? "done" : "pending";
   }
   const phaseRank = PHASE_RANK[phase];
   const stepRank = PHASE_RANK[step];
@@ -77,6 +81,8 @@ interface Props {
   readonly logLines: readonly string[];
   readonly streamState: "connecting" | "live" | "ended" | "error" | "idle";
   readonly errorMessage?: string;
+  /** The step in progress when a failure occurred (drives the ✗ placement). */
+  readonly failedStep?: Step["id"];
   readonly onHide: () => void;
   readonly onReload: () => void;
 }
@@ -98,6 +104,7 @@ export function UpdateProgressModal({
   logLines,
   streamState,
   errorMessage,
+  failedStep,
   onHide,
   onReload,
 }: Props): ReactNode {
@@ -162,7 +169,7 @@ export function UpdateProgressModal({
 
         <ol className="space-y-3">
           {STEPS.map((step) => {
-            const status = stepStatus(step.id, phase);
+            const status = stepStatus(step.id, phase, failedStep);
             return (
               <li key={step.id} className="flex items-start gap-3 text-sm">
                 <StepIcon status={status} />
