@@ -88,7 +88,7 @@ export class ImagePoller {
     this.upsertRow({
       image, pinnedTag: pinnedRef,
       newestWithinMajor: newestWithinMajor(parsed, pinnedParts.major, pinnedParts.variant, pinnedParts)?.raw ?? null,
-      newestAcrossMajor: newestAcrossMajor(parsed, pinnedParts.major)?.raw ?? null,
+      newestAcrossMajor: newestAcrossMajor(parsed, pinnedParts.major, pinnedParts.variant, pinnedParts.precision)?.raw ?? null,
       upstreamDigest: null,
     });
   }

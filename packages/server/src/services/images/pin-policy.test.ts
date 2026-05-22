@@ -51,6 +51,41 @@ describe("newestWithinMajor", () => {
     const pinned = classify("v3.6", PIN_POLICY.traefik);
     expect(newestWithinMajor(tags, 3, undefined, pinned === "unknown" ? undefined : pinned)).toBeNull();
   });
+
+  it("does not offer a higher-precision tag for a rolling pin", () => {
+    // `16-alpine` is a rolling tag that already tracks the newest 16.x —
+    // offering `16.9-alpine` would just churn the pin to the same image.
+    const tags = [
+      classify("16-alpine", PIN_POLICY.postgres),
+      classify("16.9-alpine", PIN_POLICY.postgres),
+      classify("16.8-alpine", PIN_POLICY.postgres),
+    ].filter((p) => p !== "unknown");
+    const pinned = classify("16-alpine", PIN_POLICY.postgres);
+    expect(
+      newestWithinMajor(tags, 16, "-alpine", pinned === "unknown" ? undefined : pinned),
+    ).toBeNull();
+  });
+
+  it("does not offer a patch tag for a rolling minor pin like v3.6", () => {
+    const tags = [
+      classify("v3.6", PIN_POLICY.traefik),
+      classify("v3.6.1", PIN_POLICY.traefik),
+    ].filter((p) => p !== "unknown");
+    const pinned = classify("v3.6", PIN_POLICY.traefik);
+    expect(newestWithinMajor(tags, 3, undefined, pinned === "unknown" ? undefined : pinned)).toBeNull();
+  });
+
+  it("offers a genuinely newer same-precision tag (v3.6 → v3.8)", () => {
+    const tags = [
+      classify("v3.6", PIN_POLICY.traefik),
+      classify("v3.8", PIN_POLICY.traefik),
+      classify("v3.7.9", PIN_POLICY.traefik), // higher precision — ignored for a v3.6 pin
+    ].filter((p) => p !== "unknown");
+    const pinned = classify("v3.6", PIN_POLICY.traefik);
+    expect(
+      newestWithinMajor(tags, 3, undefined, pinned === "unknown" ? undefined : pinned)?.raw,
+    ).toBe("v3.8");
+  });
 });
 
 describe("newestAcrossMajor", () => {
@@ -69,6 +104,18 @@ describe("newestAcrossMajor", () => {
     const tags = [classify("v3.6", PIN_POLICY.traefik), classify("v3.7", PIN_POLICY.traefik)]
       .filter((p) => p !== "unknown");
     expect(newestAcrossMajor(tags, 3)).toBeNull();
+  });
+
+  it("matches the pin's variant + precision when offering a major bump", () => {
+    // A `16-alpine` pin should be offered `17-alpine` (same rolling style),
+    // not `17.2-alpine` (higher precision) or bare `17` (wrong variant).
+    const tags = [
+      classify("16-alpine", PIN_POLICY.postgres),
+      classify("17-alpine", PIN_POLICY.postgres),
+      classify("17.2-alpine", PIN_POLICY.postgres),
+      classify("17", PIN_POLICY.postgres),
+    ].filter((p) => p !== "unknown");
+    expect(newestAcrossMajor(tags, 16, "-alpine", 1)?.raw).toBe("17-alpine");
   });
 });
 

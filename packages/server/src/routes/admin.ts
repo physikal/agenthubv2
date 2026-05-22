@@ -44,6 +44,29 @@ function parseCount(raw: string): number {
   return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
 }
 
+/**
+ * Read a (non-running) container's exit code via `docker inspect`. Returns
+ * the numeric code, or null if the container is gone / inspect fails / the
+ * value isn't parseable. A running container reports 0 here.
+ */
+function inspectExitCode(container: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const proc = spawn(
+      "docker",
+      ["inspect", "--format", "{{.State.ExitCode}}", container],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    let out = "";
+    proc.stdout.on("data", (d: Buffer) => { out += d.toString(); });
+    proc.on("error", () => resolve(null));
+    proc.on("close", (code) => {
+      if (code !== 0) return resolve(null);
+      const n = Number.parseInt(out.trim(), 10);
+      resolve(Number.isFinite(n) ? n : null);
+    });
+  });
+}
+
 export function adminRoutes(sessionManager: SessionManager) {
   const app = new Hono<{ Variables: { user: AuthUser } }>();
 
@@ -280,6 +303,23 @@ export function adminRoutes(sessionManager: SessionManager) {
     const jobId = randomUUID();
     const containerName = `agenthub-updater-${jobId.slice(0, 8)}`;
 
+    // Reap exited updater containers from prior runs. We deliberately no
+    // longer pass --rm (see the spawn below) so a failed updater's logs +
+    // exit code survive long enough for /update/logs to surface WHY it
+    // failed. The update lock guarantees no other updater is live right
+    // now, so removing every agenthub-updater-* is safe. Best-effort.
+    try {
+      const ids = execFileSync(
+        "docker",
+        ["ps", "-aq", "--filter", "name=^agenthub-updater-"],
+        { encoding: "utf8", timeout: 10_000 },
+      ).trim();
+      for (const id of ids.split("\n").filter(Boolean)) {
+        try { execFileSync("docker", ["rm", "-f", id], { timeout: 10_000 }); }
+        catch { /* already gone — fine */ }
+      }
+    } catch { /* docker ps failed — non-fatal, the run below is what matters */ }
+
     // Pass through AGENTHUB_OWNER so the updater's EXIT trap restores the
     // repo's pre-run uid:gid after root-side git writes. Without this the
     // updater container leaves root-owned objects under .git/ that break
@@ -297,7 +337,9 @@ export function adminRoutes(sessionManager: SessionManager) {
         "docker",
         [
           "run",
-          "--rm",
+          // No --rm: the container must outlive its own exit so
+          // /update/logs can read the full build log + exit code on
+          // failure. Reaped at the start of the next update (above).
           "--detach",
           "--name", containerName,
           "-v", `${repoDir}:/repo:rw`,
@@ -374,15 +416,21 @@ export function adminRoutes(sessionManager: SessionManager) {
         resolve();
       };
 
-      const isNoSuchContainerLine = (line: string): boolean =>
-        /^Error response from daemon: No such container/.test(line);
+      // Docker-daemon noise emitted by `docker logs` when the container is
+      // gone or mid-removal. Both variants are races we don't want surfaced
+      // to the modal: "No such container" (already reaped) and "can not get
+      // logs from container which is dead or marked for removal" (exited and
+      // being cleaned up between our inspect and the logs attach).
+      const isDockerLogsNoise = (line: string): boolean =>
+        /^Error response from daemon: (No such container|can not get logs from container which is dead or marked for removal)/.test(
+          line,
+        );
 
-      // Short-circuit if the container is already gone. Updater
-      // containers run with --rm, so after they exit there's a small
-      // window where the EventSource reconnects (or a new subscription
-      // comes in) and finds nothing. Without this pre-check we'd spawn
-      // `docker logs -f <gone>`, which writes "No such container" to
-      // stderr and we'd push that noise into the modal's build log.
+      // Short-circuit if the container is already gone. Updater containers
+      // are no longer --rm'd (so their logs survive a failure), but a later
+      // update reaps prior ones — and an old EventSource may reconnect after
+      // that. Without this pre-check we'd spawn `docker logs -f <gone>`,
+      // which writes "No such container" to stderr → noise in the modal.
       const inspectProc = spawn("docker", ["inspect", "--format", "{{.Id}}", container], {
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -412,10 +460,10 @@ export function adminRoutes(sessionManager: SessionManager) {
         buffer = lines.pop() ?? ""; // keep partial line for next chunk
         for (const line of lines) {
           // Defense-in-depth: even after the inspect pre-check, docker
-          // logs can race with a container that --rm's between inspect
-          // and logs attach. Drop the resulting error so it doesn't
+          // logs can race with a container being removed between inspect
+          // and logs attach. Drop the resulting daemon error so it doesn't
           // reach the modal.
-          if (isNoSuchContainerLine(line)) continue;
+          if (isDockerLogsNoise(line)) continue;
           safeWrite({ data: line, event: "log" });
         }
       };
@@ -427,22 +475,40 @@ export function adminRoutes(sessionManager: SessionManager) {
       // the request-level AbortSignal is a second path that fires on
       // the underlying HTTP socket close. Either one triggers proc
       // teardown — whichever arrives first wins via settled-once.
+      let clientGone = false;
       await new Promise<void>((resolve) => {
         const done = resolveOnce(resolve);
         const killProc = (): void => {
+          clientGone = true;
           if (!proc.killed) proc.kill("SIGTERM");
           done();
         };
-        proc.on("exit", () => {
-          if (buffer.length > 0 && !isNoSuchContainerLine(buffer)) {
-            safeWrite({ data: buffer, event: "log" });
-          }
-          safeWrite({ data: "", event: "end" });
-          done();
-        });
+        proc.on("exit", done);
         stream.onAbort(killProc);
         c.req.raw.signal.addEventListener("abort", killProc, { once: true });
       });
+
+      if (buffer.length > 0 && !isDockerLogsNoise(buffer)) {
+        safeWrite({ data: buffer, event: "log" });
+      }
+
+      // The container is NOT --rm'd, so it survives its own exit. Read the
+      // exit code so we can tell the modal whether the update actually
+      // failed (vs. the stream just ending because the server was
+      // force-recreated on success — that path never reaches here, it kills
+      // this process first). A running container reports ExitCode 0, so this
+      // only fires a failure on a genuinely-exited-nonzero updater. Skip
+      // when the client disconnected (we killed our own logs follower).
+      if (!clientGone) {
+        const exitCode = await inspectExitCode(container);
+        if (exitCode !== null && exitCode !== 0) {
+          safeWrite({
+            event: "fail",
+            data: `Updater exited with code ${String(exitCode)}. See the build log above for the failing step.`,
+          });
+        }
+      }
+      safeWrite({ data: "", event: "end" });
     });
   });
 
