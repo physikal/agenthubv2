@@ -1,11 +1,15 @@
 import { spawn } from "node:child_process";
+import { rmSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomPassword } from "./secrets.js";
 
 /**
  * First-run bootstrap for the bundled Infisical.
  *
- * Uses the official `infisical bootstrap` CLI via `npx @infisical/cli` so
- * we don't need to reimplement Infisical's client-side SRP key derivation.
+ * Uses the official `infisical bootstrap` CLI (installed into a clean,
+ * installer-owned dir — see ensureInfisicalCli) so we don't need to
+ * reimplement Infisical's client-side SRP key derivation.
  * The CLI creates: admin user + organization + instance-admin machine
  * identity with a pre-configured universal-auth client ID + secret.
  *
@@ -28,8 +32,8 @@ import { randomPassword } from "./secrets.js";
 // Pinned, NOT "latest". Infisical's @infisical/cli@0.43.80 (released
 // 2026-05-06) was rebuilt against GLIBC 2.39, which Debian 12 (the
 // project's documented supported distro, GLIBC 2.36) cannot run —
-// `npx infisical` exits with `version GLIBC_2.39 not found`. 0.43.79
-// is the last version that runs on GLIBC 2.36. Track upstream for a
+// the binary exits with `version GLIBC_2.39 not found`. 0.43.79 is the
+// last version that runs on GLIBC 2.36. Track upstream for a
 // glibc-2.36-compatible release before bumping this.
 const INFISICAL_CLI_VERSION = "0.43.79";
 
@@ -98,8 +102,74 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Run `npx -y @infisical/cli@<ver> bootstrap ...` and parse its JSON output. */
+/**
+ * Install the pinned Infisical CLI into a clean, installer-owned dir and
+ * return the path to its `infisical` binary.
+ *
+ * Why not `npx`: `@infisical/cli` has a preinstall script that downloads a
+ * ~25 MB Go binary into its own package dir. npm's `_npx` cache can't
+ * reconcile those untracked files when a partial cache is left behind on a
+ * reused host — its rollback aborts the whole run with `ENOTEMPTY` (exit 217)
+ * before the CLI ever executes. Installing into a dedicated prefix we wipe
+ * first sidesteps the `_npx` machinery entirely (the global content-addressed
+ * `_cacache` it does use has no such rollback-rmdir hazard).
+ */
+async function ensureInfisicalCli(log: (line: string) => void): Promise<string> {
+  const dir = join(tmpdir(), "agenthub-infisical-cli");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  // Anchor the prefix as a project root so `npm install` can't walk up and
+  // install into a parent's node_modules.
+  writeFileSync(join(dir, "package.json"), "{}\n");
+
+  log(`[infisical] installing @infisical/cli@${INFISICAL_CLI_VERSION} (downloads ~25 MB)…`);
+  await npmInstallCli(dir, log);
+
+  const bin = join(dir, "node_modules", ".bin", "infisical");
+  if (!existsSync(bin)) {
+    throw new Error(
+      `Infisical CLI installed but binary missing at ${bin}. The package's ` +
+        "preinstall binary download likely failed — check network access to " +
+        "Infisical's release server, then re-run the installer.",
+    );
+  }
+  return bin;
+}
+
+/** `npm install @infisical/cli@<ver>` into a prefix dir, streaming progress. */
+function npmInstallCli(prefix: string, log: (line: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(
+      "npm",
+      [
+        "install",
+        `@infisical/cli@${INFISICAL_CLI_VERSION}`,
+        "--prefix", prefix,
+        "--no-audit",
+        "--no-fund",
+        "--loglevel", "error",
+      ],
+      { env: { ...process.env }, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let stderr = "";
+    const forward = (d: Buffer): void => {
+      for (const line of d.toString().split(/\r?\n/)) {
+        if (line.trim()) log(`[npm] ${line.trim()}`);
+      }
+    };
+    proc.stdout.on("data", forward);
+    proc.stderr.on("data", (d: Buffer) => { stderr += d.toString(); forward(d); });
+    proc.on("error", reject);
+    proc.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`npm install @infisical/cli exited ${String(code)}: ${stderr.slice(-800)}`));
+    });
+  });
+}
+
+/** Run `infisical bootstrap ...` against the installed binary, parse JSON. */
 async function runInfisicalBootstrap(
+  binPath: string,
   baseUrl: string,
   email: string,
   password: string,
@@ -108,8 +178,6 @@ async function runInfisicalBootstrap(
 ): Promise<CliBootstrapOutput> {
   return new Promise((resolve, reject) => {
     const args = [
-      "-y",
-      `@infisical/cli@${INFISICAL_CLI_VERSION}`,
       "bootstrap",
       "--domain", baseUrl,
       "--email", email,
@@ -118,8 +186,8 @@ async function runInfisicalBootstrap(
       "--output", "json",
       "--ignore-if-bootstrapped",
     ];
-    log(`[infisical] invoking: npx ${args.slice(0, 3).join(" ")} bootstrap …`);
-    const proc = spawn("npx", args, {
+    log("[infisical] invoking: infisical bootstrap …");
+    const proc = spawn(binPath, args, {
       env: { ...process.env },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -130,10 +198,8 @@ async function runInfisicalBootstrap(
     proc.stderr.on("data", (d: Buffer) => {
       const s = d.toString();
       stderr += s;
-      // Surface progress lines so the install doesn't look hung while npx
-      // downloads the CLI (~20 MB).
       for (const line of s.split(/\r?\n/)) {
-        if (line.trim()) log(`[npx] ${line.trim()}`);
+        if (line.trim()) log(`[infisical] ${line.trim()}`);
       }
     });
     proc.on("error", reject);
@@ -387,8 +453,12 @@ export async function bootstrapInfisical(
 
   const adminPassword = randomPassword(24);
 
-  log("[infisical] running `infisical bootstrap` (may download CLI on first run)…");
+  log("[infisical] preparing Infisical CLI…");
+  const cliBin = await ensureInfisicalCli(log);
+
+  log("[infisical] running `infisical bootstrap`…");
   const out = await runInfisicalBootstrap(
+    cliBin,
     input.baseUrl,
     input.adminEmail,
     adminPassword,
