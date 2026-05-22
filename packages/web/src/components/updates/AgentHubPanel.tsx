@@ -149,6 +149,13 @@ export function AgentHubPanel() {
         return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next;
       });
     });
+    es.addEventListener("fail", (e) => {
+      if (aborted) return;
+      const msg = stripAnsi((e as MessageEvent<string>).data) || "Update failed";
+      advancePhase("failed", { errorMessage: msg });
+      setStreamState("ended");
+      es.close();
+    });
     es.addEventListener("end", () => {
       if (aborted) return;
       setStreamState("ended");
@@ -160,7 +167,7 @@ export function AgentHubPanel() {
       es.close();
     };
     return () => { aborted = true; es.close(); };
-  }, [progress?.containerName, progress?.phase]);
+  }, [progress?.containerName, progress?.phase, advancePhase]);
 
   const handleCheck = async () => {
     setChecking(true);

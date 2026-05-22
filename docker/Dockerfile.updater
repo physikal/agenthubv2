@@ -23,6 +23,13 @@ FROM alpine:3.20
 ARG GIT_SHA=unknown
 LABEL org.agenthub.git-sha=$GIT_SHA
 
+# nodejs is required by `cmd_update` → `migrate_env`, which runs the
+# bind-mounted installer's access-migration helper (`node
+# packages/installer/dist/lib/access/migrate-cli.js`). Without it that
+# call fails with "node: command not found" and, under `set -e` + the
+# helper's `|| die`, kills the whole update mid-flight — leaving the web
+# UI stuck at "Rebuilding images". The host-shell `agenthub update` path
+# never hit this because the host has node; the containerised path did.
 RUN apk add --no-cache \
       bash \
       git \
@@ -31,6 +38,7 @@ RUN apk add --no-cache \
       curl \
       jq \
       coreutils \
+      nodejs \
     && rm -rf /var/cache/apk/*
 
 # The CLI script is read at run time from the /repo bind mount, not baked
