@@ -25,14 +25,36 @@ interface UpdateProgressBase {
 type UpdateProgress =
   | (UpdateProgressBase & { readonly phase: "pulling" | "building" | "restarting" })
   | (UpdateProgressBase & { readonly phase: "done" })
-  | (UpdateProgressBase & { readonly phase: "failed"; readonly errorMessage: string });
+  | (UpdateProgressBase & {
+      readonly phase: "failed";
+      readonly errorMessage: string;
+      // The step that was in progress when it failed, so the checklist marks
+      // the right step with a ✗ instead of always blaming "pulling".
+      readonly failedFrom?: "pulling" | "building" | "restarting";
+    });
 
-const UPDATE_TIMEOUT_MS = 20 * 60 * 1000;
+// Absolute safety cap — only trips if the updater hangs without exiting AND
+// without emitting output. Generous because two cold-cache image builds plus
+// recreate on a slow VM can legitimately run well past 20 min.
+const UPDATE_HARD_CAP_MS = 45 * 60 * 1000;
+// Stall detector — fail if the build produces no output for this long while
+// we're still in pulling/building. Long enough that a slow-but-progressing
+// build (which streams BuildKit step output) never trips it.
+const UPDATE_STALL_MS = 15 * 60 * 1000;
 const MAX_LOG_LINES = 200;
 
 function stripAnsi(line: string): string {
   // eslint-disable-next-line no-control-regex
   return line.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
+}
+
+// The updater (scripts/agenthub `emit_phase`) prints these on its own line to
+// drive the progress checklist deterministically — far more reliable than
+// inferring phases from version-polling, which stalls when the box is busy.
+// Returns the phase to advance to, or null for a normal log line.
+function parsePhaseMarker(line: string): "pulling" | "building" | "restarting" | null {
+  const m = /^AGENTHUB_PHASE::(pulling|building|restarting)$/.exec(line.trim());
+  return m ? (m[1] as "pulling" | "building" | "restarting") : null;
 }
 
 type StreamState = "idle" | "connecting" | "live" | "ended" | "error";
@@ -47,6 +69,9 @@ export function AgentHubPanel() {
   useEffect(() => { progressRef.current = progress; }, [progress]);
   const [logLines, setLogLines] = useState<readonly string[]>([]);
   const [streamState, setStreamState] = useState<StreamState>("idle");
+  // Timestamp of the last sign of life (log line or phase marker), used by the
+  // stall detector. A ref so updating it doesn't re-render or restart timers.
+  const lastActivityRef = useRef<number>(0);
 
   const fetchVersion = useCallback(async (): Promise<VersionInfo | null> => {
     try {
@@ -74,7 +99,19 @@ export function AgentHubPanel() {
       if (PHASE_RANK[nextPhase] < PHASE_RANK[cur.phase]) return cur;
       if (nextPhase === "failed") {
         const errorMessage = (extra as { errorMessage?: string }).errorMessage ?? "Update failed";
-        return { ...cur, ...extra, phase: "failed", errorMessage };
+        const failedFrom =
+          cur.phase === "pulling" || cur.phase === "building" || cur.phase === "restarting"
+            ? cur.phase
+            : cur.phase === "failed"
+              ? cur.failedFrom
+              : undefined;
+        return {
+          ...cur,
+          ...extra,
+          phase: "failed",
+          errorMessage,
+          ...(failedFrom ? { failedFrom } : {}),
+        };
       }
       if (nextPhase === "done") return { ...cur, ...extra, phase: "done" };
       return { ...cur, ...extra, phase: nextPhase };
@@ -90,44 +127,59 @@ export function AgentHubPanel() {
         if (!snap) return;
         if (snap.phase === "done" || snap.phase === "failed") return;
 
+        // Absolute safety net: only matters if the updater wedges without
+        // exiting (no `fail` event) and without output (no stall trip).
+        if (Date.now() - snap.startedAt > UPDATE_HARD_CAP_MS) {
+          advancePhase("failed", {
+            errorMessage:
+              "Update didn't finish within 45 minutes. On the host, check `agenthub logs` and the updater container's logs to see where it wedged.",
+          });
+          return;
+        }
+
+        // Stall: no build output for a long stretch while still building.
+        // (During "restarting" the server is down, so silence is expected —
+        // don't stall-fail there; the restart/done detection below covers it.)
+        if (
+          (snap.phase === "pulling" || snap.phase === "building") &&
+          lastActivityRef.current > 0 &&
+          Date.now() - lastActivityRef.current > UPDATE_STALL_MS
+        ) {
+          advancePhase("failed", {
+            errorMessage:
+              "Update appears stalled — no build output for 15 minutes. Check the build log above, or the updater container's logs on the host.",
+          });
+          return;
+        }
+
+        // ?refresh=0 → cheap, non-blocking version read (no network git
+        // fetch). Used only to detect the server recreate (→ done). Phase
+        // progression itself is driven by markers in the log stream below.
         try {
-          const res = await api("/api/admin/version");
+          const res = await api("/api/admin/version?refresh=0");
           if (!res.ok) return;
           const next = (await res.json()) as VersionInfo;
           const shaMoved = next.current.sha !== snap.baseline.sha;
           const restarted =
             !!next.serverStartedAt &&
             next.serverStartedAt !== snap.baseline.serverStartedAt;
-          if (shaMoved && restarted) {
+          if (restarted && (shaMoved || snap.phase === "restarting")) {
             setInfo(next);
             advancePhase("done");
             return;
           }
-          if (snap.phase === "restarting" && restarted) {
-            setInfo(next);
-            advancePhase("done");
-            return;
-          }
-          if (shaMoved && snap.phase === "pulling") {
-            advancePhase("building");
-          }
+          // Fallbacks for an updater that predates phase markers.
+          if (shaMoved && snap.phase === "pulling") advancePhase("building");
         } catch {
-          if (snap.phase === "building") {
+          // Server unreachable mid-recreate — expected once we're restarting.
+          if (snap.phase === "building" || snap.phase === "restarting") {
             advancePhase("restarting");
           }
         }
       })();
     }, 2_000);
 
-    const remaining = Math.max(0, progress.startedAt + UPDATE_TIMEOUT_MS - Date.now());
-    const timeout = setTimeout(() => {
-      advancePhase("failed", {
-        errorMessage:
-          "Update didn't finish within 20 minutes. Check `agenthub logs` or `docker logs $(docker ps -a --filter name=agenthub-updater --format '{{.Names}}' | head -1)` on the host to see where it stalled.",
-      });
-    }, remaining);
-
-    return () => { clearInterval(interval); clearTimeout(timeout); };
+    return () => { clearInterval(interval); };
   }, [progress?.startedAt, advancePhase]);
 
   useEffect(() => {
@@ -143,7 +195,14 @@ export function AgentHubPanel() {
     es.addEventListener("log", (e) => {
       if (aborted) return;
       setStreamState("live");
+      lastActivityRef.current = Date.now();
       const line = stripAnsi((e as MessageEvent<string>).data);
+      // Phase markers drive the checklist; don't show them as log noise.
+      const marker = parsePhaseMarker(line);
+      if (marker) {
+        advancePhase(marker);
+        return;
+      }
       setLogLines((prev) => {
         const next = [...prev, line];
         return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next;
@@ -190,6 +249,7 @@ export function AgentHubPanel() {
     setOpMessage(null);
     setLogLines([]);
     setStreamState("idle");
+    lastActivityRef.current = Date.now();
     setProgress({
       phase: "pulling",
       baseline: { sha: info.current.sha, serverStartedAt: info.serverStartedAt },
@@ -366,6 +426,9 @@ export function AgentHubPanel() {
           logLines={logLines}
           streamState={streamState}
           {...(progress.phase === "failed" && { errorMessage: progress.errorMessage })}
+          {...(progress.phase === "failed" && progress.failedFrom
+            ? { failedStep: progress.failedFrom }
+            : {})}
           onHide={handleHide}
           onReload={handleReload}
         />

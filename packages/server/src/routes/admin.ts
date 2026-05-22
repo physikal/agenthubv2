@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { compareSync, hashSync } from "bcryptjs";
@@ -23,12 +24,20 @@ const REPO_DIR = "/repo";
 // container serving old assets.
 const SERVER_STARTED_AT = new Date().toISOString();
 
-function runGit(args: string[]): string {
-  return execFileSync("git", args, {
+const execFileAsync = promisify(execFile);
+
+// Async so the version endpoint never blocks the event loop. The progress
+// poll hits /version every ~2s while an update runs; with the old
+// synchronous execFileSync (plus a 30s-timeout network `git fetch`) those
+// calls stacked up and froze the server exactly when the box was saturated
+// by the build — so the modal's progress detection silently stalled.
+async function runGit(args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, {
     cwd: REPO_DIR,
     encoding: "utf8",
     timeout: 30_000,
-  }).trim();
+  });
+  return stdout.trim();
 }
 
 // Parse a `git rev-list --count` result. Historically `parseInt(raw) || 0`,
@@ -209,8 +218,27 @@ export function adminRoutes(sessionManager: SessionManager) {
   // CLI runs from the host shell — just plumbed through HTTP so the web
   // UI can pull updates without the user dropping to a terminal.
 
-  app.get("/version", (c) => {
+  app.get("/version", async (c) => {
+    // Progress polls pass ?refresh=0 — they fire every ~2s during an update
+    // and only need current.sha + serverStartedAt to detect the recreate.
+    // Skip the network `git fetch` + origin/main comparison on that path so
+    // the poll stays cheap and never contends with an in-flight build.
+    const skipRemote = c.req.query("refresh") === "0";
     try {
+      const currentShort = await runGit(["rev-parse", "--short", "HEAD"]);
+      const currentDate = await runGit(["log", "-1", "--format=%cI", "HEAD"]);
+      const currentSubject = await runGit(["log", "-1", "--format=%s", "HEAD"]);
+
+      if (skipRemote) {
+        return c.json({
+          current: { sha: currentShort, date: currentDate, subject: currentSubject },
+          latest: { sha: currentShort },
+          behind: 0,
+          pending: [],
+          serverStartedAt: SERVER_STARTED_AT,
+        });
+      }
+
       // Ensure `origin/main` is actually tracked before we try to resolve it.
       // `git clone --depth=1 --branch X` (what quick-install.sh uses) installs
       // a narrow refspec that only tracks branch X — so for installs started
@@ -218,31 +246,25 @@ export function adminRoutes(sessionManager: SessionManager) {
       // every "Check for updates" silently reported "Up to date" regardless
       // of how far main had advanced. Widening the refspec is idempotent.
       try {
-        runGit(["remote", "set-branches", "--add", "origin", "main"]);
+        await runGit(["remote", "set-branches", "--add", "origin", "main"]);
       } catch { /* remote missing or permission issue — surfaces below */ }
 
-      // fetch is fire-and-forget; it populates origin/main but doesn't
-      // block the response if the network is slow.
       let fetchOk = true;
-      try { runGit(["fetch", "--quiet", "origin", "main"]); }
+      try { await runGit(["fetch", "--quiet", "origin", "main"]); }
       catch { fetchOk = false; }
 
-      const currentSha = runGit(["rev-parse", "HEAD"]);
-      const currentShort = runGit(["rev-parse", "--short", "HEAD"]);
-      const currentDate = runGit(["log", "-1", "--format=%cI", "HEAD"]);
-      const currentSubject = runGit(["log", "-1", "--format=%s", "HEAD"]);
-
+      const currentSha = await runGit(["rev-parse", "HEAD"]);
       let latestShort = currentShort;
       let behind = 0;
       let pending: readonly { readonly sha: string; readonly subject: string }[] = [];
       let versionCheckError: string | undefined;
 
       try {
-        const latestSha = runGit(["rev-parse", "origin/main"]);
-        latestShort = runGit(["rev-parse", "--short", "origin/main"]);
-        behind = parseCount(runGit(["rev-list", "--count", `${currentSha}..${latestSha}`]));
+        const latestSha = await runGit(["rev-parse", "origin/main"]);
+        latestShort = await runGit(["rev-parse", "--short", "origin/main"]);
+        behind = parseCount(await runGit(["rev-list", "--count", `${currentSha}..${latestSha}`]));
         if (behind > 0) {
-          const log = runGit([
+          const log = await runGit([
             "log",
             "--format=%H\t%s",
             `${currentSha}..${latestSha}`,

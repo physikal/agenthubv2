@@ -22,6 +22,15 @@ ok()   { printf '%s[ok]%s %s\n'        "$c_grn"  "$c_reset" "$*"; }
 warn() { printf '%s[warn]%s %s\n'      "$c_yel"  "$c_reset" "$*" >&2; }
 die()  { printf '%s[error]%s %s\n'     "$c_red"  "$c_reset" "$*" >&2; exit 1; }
 
+# Machine-readable phase marker. The web-UI updater container streams this
+# script's stdout to the Settings update modal (admin/update/logs). The modal
+# advances its progress checklist when it sees these markers, instead of
+# guessing from indirect signals (SHA-polling) that are unreliable while the
+# box is saturated by a build. The marker line is parsed + hidden client-side;
+# on a plain host-shell run it's just a harmless extra line. Keep the format
+# in sync with parsePhaseMarker() in packages/web/.../AgentHubPanel.tsx.
+emit_phase() { printf 'AGENTHUB_PHASE::%s\n' "$1"; }
+
 # Load AGENTHUB_DIR + AGENTHUB_OWNER from env → /etc/agenthub/config.
 # Env wins (the updater container passes values via -e without mounting
 # /etc/agenthub). Config is the source of truth on the host shell.
@@ -473,6 +482,7 @@ cmd_update() {
   # re-exec: rebuild, migrate, and recreate are all backward-compatible
   # operations against the new repo. Installing the new CLI happens
   # at the very end so any subsequent `agenthub` invocation picks it up.
+  emit_phase building
   migrate_env
   rebuild_changed_images "$old_sha" "$remote_sha"
 
@@ -489,6 +499,7 @@ cmd_update() {
   # signal was in the text compose prints about which containers it
   # left alone. verify_server_image below is the authoritative check,
   # but visible output helps when it dies.
+  emit_phase restarting
   msg "applying compose changes"
   compose up -d
   msg "recreating server with new image"
