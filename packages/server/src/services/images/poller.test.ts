@@ -40,9 +40,14 @@ describe("ImagePoller.tick", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("upserts a row per image with newest within/across major filled in", async () => {
+  it("offers same-style updates and ignores rolling-tag churn", async () => {
     const registry = new FakeRegistry({
-      traefik: ["v3.6", "v3.7.1", "v3.7.2", "v4.0.0"],
+      // Default pins are rolling tags (traefik:v3.6, postgres:16-alpine).
+      // Within-major updates must match the pin's precision: a v3.6 pin gets
+      // v3.7 (rolling minor), NOT v3.7.2 (the patch v3.7 already tracks); a
+      // 16-alpine pin gets nothing within major 16 (16.4-alpine is the same
+      // rolling image). Higher majors are offered in the same style.
+      traefik: ["v3.6", "v3.7", "v3.7.2", "v4.0", "v4.0.1"],
       postgres: ["16-alpine", "16.4-alpine", "17-alpine"],
       redis: ["7-alpine", "7.2-alpine", "8-alpine"],
       "infisical/infisical": [],
@@ -54,11 +59,11 @@ describe("ImagePoller.tick", () => {
     const rows = db.select().from(schema.imageVersionCache).all();
     expect(rows.map((r) => r.image).sort()).toEqual(["infisical", "postgres", "redis", "traefik"]);
     const traefik = rows.find((r) => r.image === "traefik");
-    expect(traefik?.newestWithinMajor).toBe("v3.7.2");
-    expect(traefik?.newestAcrossMajor).toBe("v4.0.0");
+    expect(traefik?.newestWithinMajor).toBe("v3.7");
+    expect(traefik?.newestAcrossMajor).toBe("v4.0");
     expect(traefik?.lastError).toBeNull();
     const pg = rows.find((r) => r.image === "postgres");
-    expect(pg?.newestWithinMajor).toBe("16.4-alpine");
+    expect(pg?.newestWithinMajor).toBeNull();
     expect(pg?.newestAcrossMajor).toBe("17-alpine");
     const inf = rows.find((r) => r.image === "infisical");
     expect(inf?.upstreamDigest).toBe("sha256:abc123");
