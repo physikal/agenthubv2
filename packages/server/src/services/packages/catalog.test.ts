@@ -39,6 +39,18 @@ describe("package catalog", () => {
     }
   });
 
+  it("Grok CLI is a curl-sh opt-in that redirects its installer to LOCAL_BIN", () => {
+    const grok = getPackage("grok");
+    expect(grok?.essential).toBeFalsy();
+    expect(grok?.binName).toBe("grok");
+    expect(grok?.install.method).toBe("curl-sh");
+    // Load-bearing: the xAI installer only honors GROK_BIN_DIR, so this must
+    // point at the agent's LOCAL_BIN or the install reports a false failure.
+    if (grok?.install.method === "curl-sh") {
+      expect(grok.install.scriptEnv?.["GROK_BIN_DIR"]).toBe("/home/coder/.local/bin");
+    }
+  });
+
   it("getPackage returns undefined for unknown ids", () => {
     expect(getPackage("does-not-exist")).toBeUndefined();
   });
