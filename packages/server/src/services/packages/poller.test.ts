@@ -35,9 +35,10 @@ describe("VersionPoller.tick", () => {
 
     const rows = db.select().from(schema.packageVersionCache).all();
     // All catalog entries get a row — npm ones get latestVersion set,
-    // curl-sh/binary get an error row (no version source). droid is curl-sh.
+    // curl-sh/binary get an error row (no version source). droid + grok are
+    // curl-sh.
     const ids = rows.map((r) => r.packageId).sort();
-    expect(ids).toEqual(["claude-code", "codex", "droid", "minimax", "opencode"]);
+    expect(ids).toEqual(["claude-code", "codex", "droid", "grok", "minimax", "opencode"]);
     const claude = rows.find((r) => r.packageId === "claude-code");
     expect(claude?.latestVersion).toMatch(/^1\.\d+\.0$/);
     expect(claude?.error).toBeNull();

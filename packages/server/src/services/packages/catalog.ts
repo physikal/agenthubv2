@@ -94,6 +94,24 @@ const MANIFESTS: readonly PackageManifest[] = [
     versionCmd: ["codex", "--version"],
     install: { method: "npm", npmPackage: "@openai/codex" },
   },
+  {
+    id: "grok",
+    name: "Grok CLI",
+    description: "xAI's Grok coding agent CLI.",
+    homepage: "https://x.ai/cli",
+    binName: "grok",
+    versionCmd: ["grok", "--version"],
+    install: {
+      method: "curl-sh",
+      scriptUrl: "https://x.ai/cli/install.sh",
+      // The xAI installer defaults to $HOME/.grok/bin and ignores the
+      // generic INSTALL_DIR/PREFIX/XDG_BIN_HOME vars the agent sets — only
+      // GROK_BIN_DIR redirects it. Point it at the agent's LOCAL_BIN
+      // (packages/agent/src/package-ops.ts) so the `grok` binary lands where
+      // assertBinaryPresent looks; otherwise install reports a false failure.
+      scriptEnv: { GROK_BIN_DIR: "/home/coder/.local/bin" },
+    },
+  },
 ];
 
 function validateManifest(m: PackageManifest): void {
