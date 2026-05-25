@@ -173,6 +173,7 @@ export const App: React.FC = () => {
     return (
       <WithBuilds tasks={buildTasks}>
         <PromptStep
+          key="domain"
           prompt="Domain (use 'localhost' for local-only):"
           initial={cfg.domain}
           onSubmit={(v) => {
@@ -236,6 +237,7 @@ export const App: React.FC = () => {
   if (step === "tls-email") {
     return (
       <PromptStep
+        key="tls-email"
         prompt="Email for Let's Encrypt cert notifications:"
         initial={cfg.tlsEmail}
         onSubmit={(v) => {
@@ -285,7 +287,8 @@ export const App: React.FC = () => {
     return (
       <WithBuilds tasks={buildTasks}>
         <PromptStep
-          prompt="Admin password (leave blank to generate a random one):"
+          key="admin"
+          prompt="Admin password (leave blank for the default — change it after first login):"
           initial={cfg.adminPassword}
           mask
           onSubmit={(v) => {

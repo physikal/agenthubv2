@@ -5,6 +5,13 @@ export type { AccessMode, PublicTlsMode } from "./access/types.js";
 
 export type ProvisionerMode = "docker" | "dokploy-remote";
 
+/**
+ * Admin password used when the operator leaves the field blank. Operators are
+ * expected to change it after first login (Settings → Change Password); it's
+ * written to compose/.env and printed at the end of the install.
+ */
+export const DEFAULT_ADMIN_PASSWORD = "AHub123*&";
+
 export type TlsMode = "public-alpn" | "dns-01";
 const VALID_TLS_MODES: readonly TlsMode[] = ["public-alpn", "dns-01"] as const;
 
