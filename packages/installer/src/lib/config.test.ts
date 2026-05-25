@@ -1,10 +1,56 @@
 import { describe, expect, it } from "vitest";
 import {
+  appUrl,
   applyEnvOverrides,
   emptyConfig,
+  infisicalConsoleUrl,
   missingRequiredForHeadless,
   renderEnv,
 } from "./config.js";
+
+describe("appUrl", () => {
+  it("uses http for lan installs, even on a real IP/hostname", () => {
+    expect(appUrl({ ...emptyConfig(), accessMode: "lan", domain: "192.168.4.70" })).toBe(
+      "http://192.168.4.70",
+    );
+    expect(appUrl({ ...emptyConfig(), accessMode: "lan", domain: "agents.acme.io" })).toBe(
+      "http://agents.acme.io",
+    );
+  });
+
+  it("uses https for public installs", () => {
+    expect(appUrl({ ...emptyConfig(), accessMode: "public", domain: "agents.acme.io" })).toBe(
+      "https://agents.acme.io",
+    );
+  });
+
+  it("matches the AGENTHUB_PUBLIC_URL written to .env", () => {
+    const cfg = { ...emptyConfig(), accessMode: "lan" as const, domain: "192.168.4.70" };
+    expect(renderEnv(cfg)).toContain(`AGENTHUB_PUBLIC_URL=${appUrl(cfg)}`);
+  });
+});
+
+describe("infisicalConsoleUrl", () => {
+  it("targets :8443 on the host with the access-mode scheme", () => {
+    expect(
+      infisicalConsoleUrl({ ...emptyConfig(), accessMode: "lan", domain: "192.168.4.70" }),
+    ).toBe("http://192.168.4.70:8443");
+    expect(
+      infisicalConsoleUrl({ ...emptyConfig(), accessMode: "public", domain: "agents.acme.io" }),
+    ).toBe("https://agents.acme.io:8443");
+  });
+
+  it("prefers publicHost over domain (localhost installs browsed via LAN IP)", () => {
+    expect(
+      infisicalConsoleUrl({
+        ...emptyConfig(),
+        accessMode: "lan",
+        domain: "localhost",
+        publicHost: "192.168.4.70",
+      }),
+    ).toBe("http://192.168.4.70:8443");
+  });
+});
 
 describe("emptyConfig", () => {
   it("generates distinct random passwords per call", () => {

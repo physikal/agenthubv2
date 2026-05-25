@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { InstallConfig } from "./lib/config.js";
-import { renderEnv } from "./lib/config.js";
+import { appUrl, renderEnv } from "./lib/config.js";
 import {
   findComposeDir,
   prepareIdempotentConfig,
@@ -123,11 +123,8 @@ export async function runInstall(
     onLine: onLog,
   });
 
-  const scheme = final.domain === "localhost" ? "http" : "https";
-  const url = `${scheme}://${final.domain}`;
-
   return {
-    url,
+    url: appUrl(final),
     adminPassword: postBootstrap.adminPassword,
     // Empty strings on the external-Infisical path — the operator has
     // their own admin login flow there.

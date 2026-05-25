@@ -5,6 +5,7 @@ import TextInput from "ink-text-input";
 import Spinner from "ink-spinner";
 import {
   emptyConfig,
+  infisicalConsoleUrl,
   type InstallConfig,
   type ProvisionerMode,
 } from "./lib/config.js";
@@ -379,7 +380,7 @@ export const App: React.FC = () => {
             <Text>Admin user: admin</Text>
             <Text>Admin password: {artifacts.adminPassword}</Text>
             <Box marginTop={1} />
-            <Text dimColor>Infisical console: https://secrets.{cfg.domain}/</Text>
+            <Text dimColor>Infisical console: {infisicalConsoleUrl(cfg)}/</Text>
             <Text dimColor>  email: {artifacts.infisicalAdminEmail}</Text>
             <Text dimColor>  password: {artifacts.infisicalAdminPassword}</Text>
             <Box marginTop={1} />

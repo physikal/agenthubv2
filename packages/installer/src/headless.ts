@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   applyEnvOverrides,
   emptyConfig,
+  infisicalConsoleUrl,
   missingRequiredForHeadless,
 } from "./lib/config.js";
 import { runInstall } from "./run.js";
@@ -150,7 +151,7 @@ export async function runHeadless(): Promise<void> {
     console.log(`  Admin user:     admin`);
     console.log(`  Admin password: ${art.adminPassword}`);
     console.log("");
-    console.log(`Infisical console: https://secrets.${cfg.domain}/`);
+    console.log(`Infisical console: ${infisicalConsoleUrl(cfg)}/`);
     console.log(`  Admin email:    ${art.infisicalAdminEmail}`);
     console.log(`  Admin password: ${art.infisicalAdminPassword}`);
     console.log("");

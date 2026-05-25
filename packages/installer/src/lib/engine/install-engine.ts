@@ -4,7 +4,7 @@ import { buildImage } from "./docker-build.js";
 import type { InstallLog } from "./log-file.js";
 import type { TaskStore } from "./task-store.js";
 import type { InstallConfig } from "../config.js";
-import { renderEnv } from "../config.js";
+import { appUrl, renderEnv } from "../config.js";
 import {
   findComposeDir,
   prepareIdempotentConfig,
@@ -215,9 +215,8 @@ export async function runBringup(
   });
   store.setStatus("recreate", "done");
 
-  const scheme = final.domain === "localhost" ? "http" : "https";
   return {
-    url: `${scheme}://${final.domain}`,
+    url: appUrl(final),
     adminPassword: postBootstrap.adminPassword,
     infisicalAdminEmail: postBootstrap.infisicalAdminEmail,
     infisicalAdminPassword: postBootstrap.infisicalAdminPassword,
