@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +80,14 @@ interface CliBootstrapOutput {
   };
 }
 
-async function waitForHealthy(baseUrl: string, timeoutMs = 180_000): Promise<void> {
+interface WaitOptions {
+  composeDir: string;
+  envFile: string;
+  timeoutMs?: number;
+}
+
+async function waitForHealthy(baseUrl: string, opts: WaitOptions): Promise<void> {
+  const timeoutMs = opts.timeoutMs ?? 180_000;
   const start = Date.now();
   let lastErr: unknown = null;
   while (Date.now() - start < timeoutMs) {
@@ -93,9 +100,67 @@ async function waitForHealthy(baseUrl: string, timeoutMs = 180_000): Promise<voi
     }
     await sleep(3_000);
   }
+
+  // A timeout here is almost never a slow boot — it's usually Infisical's
+  // Postgres rejecting the configured password (regenerated secrets over a
+  // persistent data volume). Tail the container logs and turn the opaque
+  // timeout into an actionable diagnosis.
+  const logs = tailInfisicalLogs(opts.composeDir, opts.envFile);
+  const hint = classifyInfisicalFailure(logs);
+  const tail = logs
+    ? `\n\nRecent Infisical logs:\n${logs.split(/\r?\n/).slice(-15).join("\n")}`
+    : "";
   throw new Error(
-    `Infisical did not become ready within ${String(timeoutMs)}ms (last: ${String(lastErr)})`,
+    `Infisical did not become ready within ${String(timeoutMs)}ms (last: ${String(lastErr)}).` +
+      (hint ? `\n\n${hint}` : tail),
   );
+}
+
+/**
+ * Map Infisical/Postgres log output to a remediation hint. Exported for tests.
+ * Returns null when the logs don't match a known failure signature.
+ */
+export function classifyInfisicalFailure(logs: string): string | null {
+  if (/password authentication failed/i.test(logs)) {
+    return [
+      "Infisical's Postgres rejected the configured password. The usual cause is a",
+      "re-install over an existing `agenthub_infisical-pg-data` volume with regenerated",
+      "secrets — Postgres keeps the password from when its data dir was first created.",
+      "",
+      "Fix it one of two ways:",
+      "  • Recover the original compose/.env (or run `agenthub restore-install`) and re-run.",
+      "  • Start fresh (DESTROYS existing data): re-run the installer with --reset",
+      "    (or AGENTHUB_RESET=1).",
+    ].join("\n");
+  }
+  return null;
+}
+
+/** Best-effort `docker compose logs` for the Infisical + Postgres services. */
+function tailInfisicalLogs(composeDir: string, envFile: string): string {
+  try {
+    return execFileSync(
+      "docker",
+      [
+        "compose",
+        "--env-file",
+        envFile,
+        "-f",
+        join(composeDir, "docker-compose.yml"),
+        "logs",
+        "--no-color",
+        "--tail",
+        "80",
+        "infisical",
+        "infisical-postgres",
+      ],
+      { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" },
+    );
+  } catch (err) {
+    // execFileSync throws on non-zero exit but still captures stdout/stderr.
+    const e = err as { stdout?: string; stderr?: string };
+    return `${e.stdout ?? ""}${e.stderr ?? ""}`;
+  }
 }
 
 function sleep(ms: number): Promise<void> {
@@ -448,7 +513,10 @@ export async function bootstrapInfisical(
   log: (line: string) => void,
 ): Promise<BootstrapResult> {
   log(`[infisical] waiting for ${input.baseUrl}/api/status…`);
-  await waitForHealthy(input.baseUrl);
+  await waitForHealthy(input.baseUrl, {
+    composeDir: input.composeDir,
+    envFile: input.envFile,
+  });
   log("[infisical] instance is up");
 
   const adminPassword = randomPassword(24);

@@ -12,6 +12,11 @@
 #       AGENTHUB_ADMIN_PASSWORD=change-me \
 #       bash -s -- --non-interactive
 #
+# Re-install onto a host whose compose/.env was lost (wipes existing data
+# volumes — DESTROYS the DB, Infisical secrets, and certs):
+#   curl -fsSL https://.../quick-install.sh | bash -s -- --reset
+#   (or pass AGENTHUB_RESET=1 in the environment)
+#
 # What it handles end-to-end:
 #   - Detects the Linux distro (debian/ubuntu, rhel/fedora/rocky/alma, arch, alpine)
 #   - For each prereq (git, docker, docker compose plugin, node 22+, pnpm):

@@ -13,6 +13,10 @@
 #
 # Exit codes: same as the installer (0=ok, 2=missing required env var,
 # 3=install failure). Prereq failures surface as 1.
+#
+# Pass --reset (or set AGENTHUB_RESET=1) to wipe existing AgentHub data volumes
+# before installing — needed when re-installing onto a host whose compose/.env
+# was lost. DESTROYS the SQLite DB, all Infisical secrets, and TLS certs.
 
 set -euo pipefail
 
@@ -32,6 +36,16 @@ trap '_rc=$?; if [[ $_rc -ne 0 ]]; then
 fi' EXIT
 
 cd "$(dirname "$0")/.."
+
+# --reset → AGENTHUB_RESET=1 so the installer engine (resetRequested) sees it
+# regardless of how argv is forwarded. The flag also passes through to node via
+# "$@"; setting the env here keeps the two in sync.
+for arg in "$@"; do
+  if [[ "$arg" == "--reset" ]]; then
+    export AGENTHUB_RESET=1
+    echo "[install.sh] --reset: existing AgentHub data volumes will be wiped before install"
+  fi
+done
 
 # Print each prereq check to stdout BEFORE the check runs. If anything
 # exits unexpectedly, the last "checking X" line tells us where it died

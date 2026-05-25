@@ -5,9 +5,9 @@ import type { InstallLog } from "./log-file.js";
 import type { TaskStore } from "./task-store.js";
 import type { InstallConfig } from "../config.js";
 import { renderEnv } from "../config.js";
-import { randomPassword } from "../secrets.js";
 import {
   findComposeDir,
+  prepareIdempotentConfig,
   writeEnvFile,
   composePull,
   composeUp,
@@ -106,13 +106,17 @@ export async function runBringup(
   store: TaskStore,
   log: InstallLog,
 ): Promise<InstallArtifacts> {
-  const final: InstallConfig = {
-    ...cfg,
-    adminPassword: cfg.adminPassword || randomPassword(20),
-  };
   const composeDir = findComposeDir();
 
   store.setStatus("config", "running");
+  // Apply idempotent re-install / reset rules (reuse existing secrets, or
+  // refuse on an unrecoverable volume mismatch) and fill a blank admin
+  // password before anything is written to disk.
+  const final = await prepareIdempotentConfig({
+    cfg,
+    composeDir,
+    onLine: (l) => log.append("config", l),
+  });
   const envFile = writeEnvFile(final, composeDir);
   log.append("config", `wrote ${envFile}`);
   writeTraefikConfigs(final, composeDir, (l) => log.append("config", l));
@@ -127,11 +131,17 @@ export async function runBringup(
   store.setStatus("up", "done");
 
   store.setStatus("bootstrap", "running");
-  const skipBootstrap =
+  const externalInfisical =
     process.env["AGENTHUB_INFISICAL_EXTERNAL"] === "true" ||
     process.env["AGENTHUB_INFISICAL_EXTERNAL"] === "1";
+  // A re-install that reused identity creds from compose/.env is pointing at an
+  // already-bootstrapped Infisical. `infisical bootstrap --ignore-if-bootstrapped`
+  // would no-op and return an empty payload, which bootstrapInfisical treats as
+  // an error — so skip it and keep the existing creds.
+  const alreadyBootstrapped =
+    !!final.infisicalProjectId && !!final.infisicalClientId && !!final.infisicalClientSecret;
   let postBootstrap: InstallConfig = final;
-  if (skipBootstrap) {
+  if (externalInfisical) {
     log.append("bootstrap", "AGENTHUB_INFISICAL_EXTERNAL=true — skipping Infisical bootstrap.");
     if (!final.infisicalProjectId || !final.infisicalClientId || !final.infisicalClientSecret) {
       throw new Error(
@@ -140,6 +150,11 @@ export async function runBringup(
           "before running the installer.",
       );
     }
+  } else if (alreadyBootstrapped) {
+    log.append(
+      "bootstrap",
+      "Infisical already configured (reused creds from compose/.env) — skipping bootstrap.",
+    );
   } else {
     const bootstrap = await bootstrapInfisical(
       {

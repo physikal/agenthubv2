@@ -4,6 +4,14 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { InstallConfig } from "./config.js";
 import { renderEnv } from "./config.js";
+import { randomPassword } from "./secrets.js";
+import {
+  DATA_VOLUMES,
+  decidePreflight,
+  loadExistingEnv,
+  resetRequested,
+  reuseExistingSecrets,
+} from "./idempotent.js";
 
 /**
  * Locate the repo's `compose/` directory. Works for both dev (file://...) and
@@ -31,6 +39,106 @@ export function writeEnvFile(cfg: InstallConfig, targetDir: string): string {
   const path = resolve(targetDir, ".env");
   writeFileSync(path, renderEnv(cfg), { mode: 0o600 });
   return path;
+}
+
+/**
+ * Resolve the config to install with, applying the idempotent re-install /
+ * reset rules before any `.env` is written. Both bringup paths (TUI engine and
+ * headless) call this so they share one source of truth:
+ *   - `--reset` (AGENTHUB_RESET=1): tear the stack + data volumes down first,
+ *     then install fresh.
+ *   - existing `compose/.env`: carry its secrets forward (volume-consistent).
+ *   - data volumes but no `.env`: throw with actionable guidance.
+ *
+ * Also fills a blank admin password with a generated one, so callers no longer
+ * do that themselves.
+ */
+export async function prepareIdempotentConfig(opts: {
+  cfg: InstallConfig;
+  composeDir: string;
+  onLine: (line: string) => void;
+}): Promise<InstallConfig> {
+  const { cfg, composeDir, onLine } = opts;
+  const reset = resetRequested(process.env);
+  let existing = loadExistingEnv(composeDir);
+  const dataVolumes = await detectDataVolumes();
+
+  const action = decidePreflight({
+    reset,
+    hasExistingEnv: existing !== null,
+    dataVolumes,
+  });
+
+  if (action.kind === "refuse") throw new Error(action.message);
+  if (action.kind === "reset") {
+    onLine("--reset requested — tearing down existing stack + data volumes…");
+    const envFile = resolve(composeDir, ".env");
+    await composeDown(
+      { composeDir, ...(existsSync(envFile) ? { envFile } : {}), onLine },
+      { volumes: true },
+    );
+    existing = null; // volumes wiped — old secrets no longer apply
+    onLine("existing data volumes removed; continuing with fresh secrets");
+  }
+
+  const { cfg: reused, reused: reusedKeys } = reuseExistingSecrets(cfg, existing);
+  if (reusedKeys.length > 0) {
+    onLine(
+      `reusing ${String(reusedKeys.length)} secret(s) from existing compose/.env ` +
+        `(idempotent re-install): ${reusedKeys.join(", ")}`,
+    );
+  }
+  return { ...reused, adminPassword: reused.adminPassword || randomPassword(20) };
+}
+
+/** True if a named Docker volume exists in the local volume store. */
+function dockerVolumeExists(name: string): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const proc = spawn("docker", ["volume", "inspect", name], { stdio: "ignore" });
+    proc.on("error", () => resolvePromise(false));
+    proc.on("close", (code) => resolvePromise(code === 0));
+  });
+}
+
+/** Which of the load-bearing compose data volumes are present locally. */
+export async function detectDataVolumes(): Promise<string[]> {
+  const present: string[] = [];
+  for (const name of DATA_VOLUMES) {
+    if (await dockerVolumeExists(name)) present.push(name);
+  }
+  return present;
+}
+
+/** `docker compose down [-v] --remove-orphans` for a clean reset. */
+export function composeDown(
+  opts: { composeDir: string; envFile?: string; onLine?: (line: string) => void },
+  { volumes }: { volumes: boolean },
+): Promise<void> {
+  const args = [
+    "compose",
+    ...(opts.envFile && existsSync(opts.envFile) ? ["--env-file", opts.envFile] : []),
+    "-f",
+    join(opts.composeDir, "docker-compose.yml"),
+    "down",
+    ...(volumes ? ["-v"] : []),
+    "--remove-orphans",
+  ];
+  return new Promise((resolvePromise, reject) => {
+    const proc = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const forward = (chunk: Buffer): void => {
+      for (const line of chunk.toString().split(/\r?\n/)) {
+        if (line) opts.onLine?.(line);
+      }
+    };
+    proc.stdout.on("data", forward);
+    proc.stderr.on("data", forward);
+    proc.on("error", reject);
+    proc.on("close", (code) =>
+      code === 0
+        ? resolvePromise()
+        : reject(new Error(`docker compose down exited ${String(code)}`)),
+    );
+  });
 }
 
 export interface ComposeUpOptions {
