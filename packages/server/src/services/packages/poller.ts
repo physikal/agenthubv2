@@ -15,8 +15,9 @@ const DEFAULT_INTERVAL_MS = 30 * 60 * 1000;
  *     `error` populated
  *
  * Entries whose install method has no upstream version source (curl-sh,
- * binary) record a stable `error` row — the UI surfaces this as "no
- * version source" rather than treating them as outdated.
+ * binary) record a clean row (latest_version + error both null) — they're
+ * not failures, so the UI shows no version status rather than a scary
+ * "version check failed".
  */
 export class VersionPoller {
   private timer: NodeJS.Timeout | null = null;
@@ -52,6 +53,25 @@ export class VersionPoller {
             target: schema.packageVersionCache.packageId,
             set: {
               latestVersion: result.latest,
+              checkedAt: now,
+              error: null,
+            },
+          })
+          .run();
+      } else if ("unsupported" in result) {
+        // No upstream version source — not a failure. Record a clean row so
+        // the UI shows no version status and any stale error is cleared.
+        db.insert(schema.packageVersionCache)
+          .values({
+            packageId: manifest.id,
+            latestVersion: null,
+            checkedAt: now,
+            error: null,
+          })
+          .onConflictDoUpdate({
+            target: schema.packageVersionCache.packageId,
+            set: {
+              latestVersion: null,
               checkedAt: now,
               error: null,
             },

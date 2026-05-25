@@ -34,14 +34,38 @@ describe("VersionPoller.tick", () => {
     await poller.tick();
 
     const rows = db.select().from(schema.packageVersionCache).all();
-    // All catalog entries get a row — npm ones get latestVersion set,
-    // curl-sh/binary get an error row (no version source). droid + grok are
-    // curl-sh.
+    // All catalog entries get a row — npm ones get latestVersion set; curl-sh
+    // entries (droid + grok) get a clean row (no version source, no error).
     const ids = rows.map((r) => r.packageId).sort();
     expect(ids).toEqual(["claude-code", "codex", "droid", "grok", "minimax", "opencode"]);
     const claude = rows.find((r) => r.packageId === "claude-code");
     expect(claude?.latestVersion).toMatch(/^1\.\d+\.0$/);
     expect(claude?.error).toBeNull();
+    // No-version-source entries are not failures: null version, null error.
+    const droid = rows.find((r) => r.packageId === "droid");
+    expect(droid?.latestVersion).toBeNull();
+    expect(droid?.error).toBeNull();
+  });
+
+  it("clears a stale error row for a no-version-source (curl-sh) package", async () => {
+    db.insert(schema.packageVersionCache).values({
+      packageId: "droid",
+      latestVersion: null,
+      checkedAt: new Date(Date.now() - 60_000),
+      error: "no version source for install method curl-sh",
+    }).run();
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ version: "1.0.0" }), { status: 200 }),
+    ) as typeof fetch;
+    const poller = new VersionPoller();
+    await poller.tick();
+
+    const row = db.select().from(schema.packageVersionCache)
+      .where(eq(schema.packageVersionCache.packageId, "droid"))
+      .get();
+    expect(row?.error).toBeNull();
+    expect(row?.latestVersion).toBeNull();
   });
 
   it("records an error row when fetch fails, preserving last-good version", async () => {

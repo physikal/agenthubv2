@@ -2,20 +2,22 @@ import type { InstallSpec } from "./catalog.js";
 
 export type VersionCheckResult =
   | { latest: string }
+  | { unsupported: true }
   | { error: string };
 
 /**
  * Resolve the upstream "latest" version for a given install spec.
  *
  * npm           → registry.npmjs.org/<pkg>/latest
- * curl-sh       → no reliable upstream version source (script content
- *                 carries no semver) — caller treats as "unknown"
+ * curl-sh       → no upstream version source (script content carries no
+ *                 semver) — returns `{ unsupported: true }`, which is NOT a
+ *                 failure: the installer manages the version itself.
  * binary        → same as curl-sh; reserved for future github-release
  *                 dispatch if/when we add tools with GH-release installers
  */
 export async function checkVersion(spec: InstallSpec): Promise<VersionCheckResult> {
   if (spec.method === "npm") return checkNpm(spec.npmPackage);
-  return { error: `no version source for install method ${spec.method}` };
+  return { unsupported: true };
 }
 
 async function checkNpm(pkg: string): Promise<VersionCheckResult> {
