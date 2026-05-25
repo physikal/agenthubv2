@@ -148,13 +148,34 @@ Both paths are idempotent. Both honor the existing `compose/.env` and auto-migra
 ## Uninstalling
 
 ```bash
-cd compose
-docker compose down -v                # stops and drops compose volumes
-# Workspace volumes persist across session ends by design; purge them:
-docker volume ls -q | grep agenthub-home- | xargs -r docker volume rm
+agenthub uninstall            # removes everything; prompts before wiping data
 ```
 
-`.env` file remains; delete by hand.
+This tears down the compose stack, the per-session workspace containers and
+volumes (`agenthub-ws-*` / `agenthub-home-*`), the locally-built
+`agenthubv2-*:local` images, the `agenthub` CLI, `/etc/agenthub`, and the repo
+checkout. It prompts for confirmation (type `uninstall`) and **wipes all data**
+(SQLite DB, Infisical Postgres — every stored provider secret — and TLS certs).
+Snapshot first with `agenthub backup-install` if you want to keep anything.
+
+Flags:
+
+- `--keep-data` — keep all volumes (DB, Infisical, certs, workspace homes) so a
+  reinstall reattaches them; still removes containers/images/CLI/repo.
+- `--keep-images` — leave the `:local` images in place.
+- `--keep-repo` — leave the git checkout on disk.
+- `--yes` / `-y` — skip the prompt (required when stdin isn't a TTY).
+- `--dry-run` — print exactly what would be removed and exit.
+
+Manual fallback (if the CLI is already gone):
+
+```bash
+cd compose
+docker compose down -v --remove-orphans            # stack + named volumes + network
+docker ps -aq --filter name=agenthub-ws- | xargs -r docker rm -f
+docker volume ls -q --filter name=agenthub-home- | xargs -r docker volume rm
+sudo rm -f /usr/local/bin/agenthub; sudo rm -rf /etc/agenthub
+```
 
 ## Troubleshooting
 
