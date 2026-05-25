@@ -3,8 +3,7 @@ import { writeFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { InstallConfig } from "./config.js";
-import { renderEnv } from "./config.js";
-import { randomPassword } from "./secrets.js";
+import { DEFAULT_ADMIN_PASSWORD, renderEnv } from "./config.js";
 import {
   COMPOSE_PROJECT,
   DATA_VOLUMES,
@@ -85,7 +84,7 @@ export async function prepareIdempotentConfig(opts: {
         `(idempotent re-install): ${reusedKeys.join(", ")}`,
     );
   }
-  return { ...reused, adminPassword: reused.adminPassword || randomPassword(20) };
+  return { ...reused, adminPassword: reused.adminPassword || DEFAULT_ADMIN_PASSWORD };
 }
 
 /** True if a named Docker volume exists in the local volume store. */

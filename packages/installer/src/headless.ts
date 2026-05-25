@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import {
   applyEnvOverrides,
+  DEFAULT_ADMIN_PASSWORD,
   emptyConfig,
   infisicalConsoleUrl,
   missingRequiredForHeadless,
 } from "./lib/config.js";
 import { runInstall } from "./run.js";
 import { buildLocalImages } from "./lib/engine/install-engine.js";
-import { randomPassword } from "./lib/secrets.js";
 import { resolveAccessMode } from "./lib/access/resolve-mode.js";
 import type { AccessMode } from "./lib/access/types.js";
 import { probeServingCert } from "./lib/tls/probe-cert.js";
@@ -106,7 +106,7 @@ export function explainAcmeFailure(mode: AccessMode | string): string {
 
 export async function runHeadless(): Promise<void> {
   const cfg = applyEnvOverrides(emptyConfig());
-  if (!cfg.adminPassword) cfg.adminPassword = randomPassword(20);
+  if (!cfg.adminPassword) cfg.adminPassword = DEFAULT_ADMIN_PASSWORD;
 
   const missing = missingRequiredForHeadless(cfg);
   if (missing.length > 0) {

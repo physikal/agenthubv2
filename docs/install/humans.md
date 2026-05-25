@@ -67,7 +67,7 @@ The TUI walks you through:
 4. **Access mode.** How this install will be reached:
    - **LAN only** (default) — HTTP on :80, no TLS, accessible from your local network. Hit Enter to accept this.
    - **Public internet** — Let's Encrypt HTTPS. You'll be asked for a TLS sub-mode (`public-alpn` if :443 is port-forwarded; `dns-01` if you have a DNS provider API token) and a contact email.
-5. **Admin password.** Leave blank to auto-generate one (printed at the end).
+5. **Admin password.** Type one, or leave blank to use the default `AHub123*&` (printed at the end). Either way, change it after first login via Settings → Change Password.
 6. **Confirm → install.** The installer writes `compose/.env`, pulls images, `docker compose up -d`, bootstraps Infisical, force-recreates the server so it picks up the Infisical creds, and prints your credentials.
 
 ## When it's done
@@ -77,7 +77,7 @@ You'll see two credential sets — **save both**:
 ```
 AgentHub is up at http://localhost
   Admin user:     admin
-  Admin password: <your-or-generated>
+  Admin password: <what-you-typed-or-AHub123*&>
 
 Infisical console: https://<host>:8443/
   Admin email:    admin@agenthub.local
