@@ -54,6 +54,25 @@ If `CLIENT_ID` or `CLIENT_SECRET` are empty, re-run the installer — it's idemp
 ./scripts/install.sh --non-interactive
 ```
 
+## Re-install hangs "waiting for Infisical" / Infisical won't become ready
+
+Almost always a **secret/volume mismatch**: the install data volumes from a previous install are still on disk, but the secrets that match them are gone or were regenerated. Postgres keeps the password from when its data dir was first created, so a fresh `INFISICAL_DB_PASSWORD` can't authenticate and Infisical never reaches `/api/status`.
+
+The installer now guards this:
+
+- If `compose/.env` is present, it **reuses** the existing secrets — no mismatch.
+- If the data volumes exist but `compose/.env` is gone, it **refuses** up front with guidance instead of hanging.
+
+To fix it:
+
+- **Recover** the original `compose/.env` (or `agenthub restore-install`) and re-run, **or**
+- **Start fresh** (destroys the install data — DB, Infisical secrets, certs):
+  ```bash
+  ./scripts/install.sh --reset      # or AGENTHUB_RESET=1
+  ```
+
+If the install already failed mid-way and Infisical's logs show `password authentication failed`, that's this exact case.
+
 ## Backup returns `No active workspace session`
 
 Backups run inside the workspace container, so you need one running. Either:
@@ -133,7 +152,22 @@ Option 2 deletes all users, sessions, and integrations.
 
 ## How do I wipe everything and start over?
 
-The **nuclear** reset:
+Pick the scope:
+
+**Install data only** (DB, Infisical secrets, TLS certs — keeps per-user `/home/coder` volumes), then reinstall fresh:
+
+```bash
+cd <install-dir>
+./scripts/install.sh --reset       # or AGENTHUB_RESET=1
+```
+
+**Everything, including every user's home volume + the CLI + repo:**
+
+```bash
+agenthub uninstall                 # prompts before wiping; then reinstall from scratch
+```
+
+Either is cleaner than the old manual sequence. If you ever need the manual nuclear reset (e.g. the CLI is already gone):
 
 ```bash
 cd <install-dir>
@@ -143,7 +177,7 @@ rm -f compose/.env
 ./scripts/install.sh --non-interactive
 ```
 
-This destroys:
+A full wipe destroys:
 
 - All platform state (users, sessions, deployments, backups, integration metadata)
 - All secrets in Infisical

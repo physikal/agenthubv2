@@ -21,6 +21,8 @@ agenthub backup-workspace      # tar.zst snapshot of a user's /home/coder volume
 agenthub restore-workspace     # extract a workspace bundle back into a user's volume
 
 agenthub reconfigure-access    # switch between lan and public access modes post-install
+
+agenthub uninstall             # tear down the whole install (prompts before wiping data)
 ```
 
 No config file, no flags beyond what's listed below.
@@ -151,6 +153,26 @@ sudo agenthub reconfigure-access --non-interactive
 
 The deprecated alias `agenthub reconfigure-tls` still works for one release.
 
+## `uninstall`
+
+Removes everything the installer put on the host. It prompts for confirmation (type `uninstall`) and **wipes all data** — the SQLite DB, the Infisical Postgres (every stored provider secret), and TLS certs. Snapshot first with `agenthub backup-install` if you want to keep anything.
+
+```bash
+agenthub uninstall              # interactive; prompts before wiping data
+agenthub uninstall --dry-run    # print exactly what would be removed, then exit
+agenthub uninstall --yes        # skip the prompt (required when stdin isn't a TTY)
+```
+
+Teardown order: per-session workspace containers → `docker compose down -v --remove-orphans` → per-user home volumes (`agenthub-home-*`) → the `agenthub` network → the `:local` images → the CLI, `/etc/agenthub`, and the repo checkout.
+
+Flags:
+
+- `--keep-data` — keep all volumes (DB, Infisical, certs, workspace homes) so a reinstall reattaches them; still removes containers/images/CLI/repo.
+- `--keep-images` — leave the `:local` images in place.
+- `--keep-repo` — leave the git checkout on disk.
+- `--yes` / `-y` — skip the confirmation prompt.
+- `--dry-run` — print the plan and exit without changing anything.
+
 ## Relationship to the Web UI buttons
 
 The web UI's **Update now**, **Run backup now**, and **Restore from backup** buttons all spawn the same code paths these CLI verbs run, via short-lived helper containers. There's no functional difference — use whichever surface is convenient.
@@ -179,11 +201,13 @@ AGENTHUB_OWNER=1000:1000
 
 Written by the installer. You don't normally edit it. If the install directory moves, update this file.
 
-## Uninstalling the CLI
+## Uninstalling
+
+For a full teardown (stack + volumes + images + CLI + repo), use `agenthub uninstall` (above).
+
+To remove just the CLI without touching the running stack:
 
 ```bash
 sudo rm /usr/local/bin/agenthub
 sudo rm -rf /etc/agenthub
 ```
-
-Doesn't touch the compose stack. Run `docker compose down -v` separately to tear down AgentHub itself.

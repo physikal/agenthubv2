@@ -15,7 +15,7 @@ description: Your account, password, and (for admins) the Version + Update panel
 
 Standard current-password + new-password + confirm form. Minimum 8 characters, no other rules enforced (the hashing is bcrypt with a sane cost factor, so a long passphrase is the sensible move).
 
-Change your password on first login. The installer-generated admin password is not meant to stick around.
+On **first login** you don't have to come here — AgentHub forces the change with a full-screen gate before the app loads, so the install's default password (`AHub123*&`) can't be left in place. This Settings form is for changing it again later.
 
 ## Version panel (admin only)
 
