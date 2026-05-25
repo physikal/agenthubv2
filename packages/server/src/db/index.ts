@@ -241,6 +241,9 @@ export function initDb(): void {
   addColumnIfMissing("backup_runs", "local_path", "TEXT");
   addColumnIfMissing("backup_runs", "b2_path", "TEXT");
   addColumnIfMissing("backup_runs", "trigger", "TEXT");
+  // Existing installs keep their admin password (default 0); only freshly
+  // seeded admins are flagged to change it on first login (set at INSERT below).
+  addColumnIfMissing("users", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
 
   // Seed default admin account. Password priority:
   //   1. AGENTHUB_ADMIN_PASSWORD env var (installer writes this into .env)
@@ -257,7 +260,7 @@ export function initDb(): void {
     const hash = hashSync(password, 12);
     sqlite
       .prepare(
-        "INSERT INTO users (id, username, password_hash, display_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (id, username, password_hash, display_name, role, created_at, must_change_password) VALUES (?, ?, ?, ?, ?, ?, 1)",
       )
       .run(id, "admin", hash, "Admin", "admin", Date.now());
     if (envPassword && envPassword.length >= 8) {
