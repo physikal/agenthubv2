@@ -10,9 +10,9 @@ This is the fast path. It assumes the install finished without errors — if som
 Browse to the URL the installer printed (e.g. `http://localhost` in the default `lan` access mode, or `https://your-domain.example.com` if you picked `public` mode at install time). You'll see the AgentHub login.
 
 - **Username:** `admin`
-- **Password:** whatever the installer printed, also in `compose/.env` as `AGENTHUB_ADMIN_PASSWORD`
+- **Password:** whatever the installer printed, also in `compose/.env` as `AGENTHUB_ADMIN_PASSWORD` (the default is `AHub123*&` if you left the field blank at install)
 
-Go to **Settings → Change Password** and set your own password before doing anything else. The random one is not meant to stick around.
+On first login AgentHub **requires you to set your own password** — you'll land on a "Set a new password" screen that gates the rest of the app until you do. Enter the install password as the current one, choose a new one (8+ characters), and you're in. (After that, you can change it any time at **Settings → Change Password**.)
 
 ## 2. Create a session
 

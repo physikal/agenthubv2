@@ -5,13 +5,13 @@ description: Install and update coding-agent CLIs in your session.
 
 **Packages** is where every coding-agent CLI lives. None of them are baked into the workspace image any more — they're all installed into your per-user home volume, so the base image stays small and each tool's release cycle is decoupled from ours.
 
-The catalog today: [Claude Code](/docs/clis/claude-code/), [OpenCode](/docs/clis/opencode/), [OpenAI Codex](/docs/clis/overview/), [MiniMax](/docs/clis/minimax/), and [Droid](/docs/clis/droid/). It grows as we add manifests.
+The catalog today: [Claude Code](/docs/clis/claude-code/), [OpenCode](/docs/clis/opencode/), [OpenAI Codex](/docs/clis/overview/), [MiniMax](/docs/clis/minimax/), [Droid](/docs/clis/droid/), and Grok. It grows as we add manifests.
 
 ## Essentials install themselves
 
 Three CLIs are flagged **essential** — Claude Code, OpenCode, and Codex. On every session-active, the agent daemon auto-installs any of them that aren't already present into `/home/coder/.local/bin`. The install is idempotent: a binary that's already there is skipped, so this costs nothing on a warm home volume.
 
-Everything else (MiniMax, Droid) is **opt-in** — it installs only when you click **Install**.
+Everything else (MiniMax, Droid, Grok) is **opt-in** — it installs only when you click **Install**.
 
 Because `.local/bin` is on your home volume, installs persist across session ends and image upgrades.
 
@@ -30,6 +30,8 @@ Each tool is a card with:
 ## Version checks run server-side
 
 A poller runs every 30 minutes and caches each tool's latest upstream version in a `package_version_cache` table (npm registry for the npm-installed tools). The page reads from that cache — so the **Update** badge shows up without you having to hit refresh, and the check doesn't depend on a session being live.
+
+Tools installed via `curl-sh` (Droid, Grok) have **no upstream version source** to poll — their own installer manages the version — so they simply show no version-check line (this is expected, not a failure). A real poll failure for an npm tool shows "Version check failed".
 
 The **Update** button reinstalls the tool at the latest version. Same install path as a fresh install; the new binary replaces the old one in `~/.local/bin`.
 

@@ -34,7 +34,7 @@ The choice affects which ports the installer opens (`80` always; `443` only in p
 `./scripts/install.sh` (or the one-liner version at the top of the [repo README](https://github.com/physikal/agenthubv2#install)) runs these steps:
 
 1. **pnpm install** the installer package only (it's small and self-contained).
-2. **docker build** both images locally (`agenthubv2-server:local` + `agenthubv2-workspace:local`) unless you pin published tags via `AGENTHUB_SERVER_IMAGE` / `AGENTHUB_WORKSPACE_IMAGE`.
+2. **docker build** the local images (`agenthubv2-server:local`, `agenthubv2-workspace:local`, `agenthubv2-updater:local`) unless you pin published tags via `AGENTHUB_SERVER_IMAGE` / `AGENTHUB_WORKSPACE_IMAGE`. The headless (`--non-interactive`) path builds these too.
 3. **Install the `agenthub` operator CLI** to `/usr/local/bin/agenthub`.
 4. **Run the TUI** — or if you pass `--non-interactive` + env vars, skip straight to install.
 
@@ -43,7 +43,7 @@ The TUI asks you (with defaults) for:
 - Provisioner mode (the two above)
 - Domain (`localhost` or your hostname or LAN IP)
 - Access mode (`lan` or `public`; in public mode, the sub-mode + TLS email + optional DNS provider)
-- Admin password (leave blank to auto-generate)
+- Admin password (leave blank for the default `AHub123*&` — you'll be required to change it on first login)
 
 Then it:
 
@@ -65,8 +65,20 @@ This is the in-app summary. The authoritative install documents are in the repo:
 
 ## Reinstalling / upgrading
 
-Running the install script again is safe. It picks up from wherever it left off — if Infisical is already bootstrapped, it detects that and skips. If you change your mind about a mode, edit `compose/.env` directly and `docker compose up -d --force-recreate`.
+Re-running the install script is **idempotent**:
+
+- If `compose/.env` is present, the installer **reuses its secrets** (Infisical encryption key, DB/Redis passwords, machine-identity creds, admin password) so the re-install stays consistent with the data volumes already on disk. An already-bootstrapped Infisical is detected and the bootstrap step is skipped.
+- If the data volumes exist but `compose/.env` is **gone** (so the secrets can't be recovered), the installer **refuses** with guidance rather than minting fresh secrets that wouldn't match the existing Infisical Postgres — which would otherwise hang the install. Recover the `.env` (or `agenthub restore-install`), **or** pass `--reset`.
+
+`--reset` (or `AGENTHUB_RESET=1`) tears down the stack and **wipes the install data volumes** (SQLite DB, Infisical secrets, TLS certs — *not* per-user `/home/coder` volumes), then installs fresh:
+
+```bash
+./scripts/install.sh --reset
+# or via the one-liner:  curl -fsSL https://.../quick-install.sh | bash -s -- --reset
+```
+
+If you change your mind about a mode without reinstalling, use `agenthub reconfigure-access` (for lan↔public) or edit `compose/.env` and `docker compose up -d --force-recreate`.
 
 To upgrade, use the Web UI **Settings → Version → Update now** button, or run `agenthub update` on the host. Both share the same code path. See [Updates](/docs/operators/updates/).
 
-To wipe and start over — including deleting every user's home directory — see the [troubleshooting "wipe everything"](/docs/operators/troubleshooting/#how-do-i-wipe-everything-and-start-over) entry.
+To wipe **everything** including every user's home directory, run `agenthub uninstall` then reinstall, or see the [troubleshooting "wipe everything"](/docs/operators/troubleshooting/#how-do-i-wipe-everything-and-start-over) entry.
