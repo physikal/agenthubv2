@@ -57,19 +57,19 @@ describe("checkVersion (npm)", () => {
 });
 
 describe("checkVersion (other methods)", () => {
-  it("returns an error for curl-sh", async () => {
+  it("reports no version source for curl-sh (not an error)", async () => {
     const res = await checkVersion({
       method: "curl-sh",
       scriptUrl: "https://app.factory.ai/cli",
     });
-    expect("error" in res).toBe(true);
+    expect(res).toEqual({ unsupported: true });
   });
 
-  it("returns an error for binary", async () => {
+  it("reports no version source for binary (not an error)", async () => {
     const res = await checkVersion({
       method: "binary",
       url: "https://example.com/bin.tar.gz",
     });
-    expect("error" in res).toBe(true);
+    expect(res).toEqual({ unsupported: true });
   });
 });

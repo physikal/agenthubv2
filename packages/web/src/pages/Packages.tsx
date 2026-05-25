@@ -205,16 +205,17 @@ function PackageCard({
             Remove
           </button>
         )}
-        {current.versionCheckedAt && (
-          <span
-            className="text-[10px] text-zinc-600 ml-auto"
-            title={current.versionCheckError ?? `Checked ${current.versionCheckedAt}`}
-          >
-            {current.versionCheckError
-              ? "Version check failed"
-              : `Last checked ${formatRelative(current.versionCheckedAt)}`}
-          </span>
-        )}
+        {current.versionCheckedAt &&
+          (current.versionCheckError || current.latestVersion) && (
+            <span
+              className="text-[10px] text-zinc-600 ml-auto"
+              title={current.versionCheckError ?? `Checked ${current.versionCheckedAt}`}
+            >
+              {current.versionCheckError
+                ? "Version check failed"
+                : `Last checked ${formatRelative(current.versionCheckedAt)}`}
+            </span>
+          )}
       </div>
 
       {message && (
