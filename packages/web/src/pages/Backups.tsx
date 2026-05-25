@@ -38,6 +38,17 @@ export function Backups() {
     void reloadRuns();
   }, [reloadRuns]);
 
+  // While a backup or restore is in flight, poll the run list so the new run
+  // appears below (and updates its status) without a manual refresh. The
+  // onDone/onError handlers stop the run, which clears this interval; they
+  // also do a final reload to capture the terminal status.
+  useEffect(() => {
+    if (!running && !restoring) return;
+    void reloadRuns();
+    const t = setInterval(() => void reloadRuns(), 2500);
+    return () => clearInterval(t);
+  }, [running, restoring, reloadRuns]);
+
   function runBackup() {
     setRunning(true);
     setLog([]);
