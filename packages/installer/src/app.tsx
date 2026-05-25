@@ -4,6 +4,7 @@ import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
 import Spinner from "ink-spinner";
 import {
+  applyEnvOverrides,
   emptyConfig,
   infisicalConsoleUrl,
   type InstallConfig,
@@ -42,7 +43,12 @@ type Step =
 export const App: React.FC = () => {
   const { exit } = useApp();
   const [step, setStep] = useState<Step>("welcome");
-  const [cfg, setCfg] = useState<InstallConfig>(() => emptyConfig());
+  // Seed from env so the TUI honors the AGENTHUB_* vars install.sh exports —
+  // most importantly AGENTHUB_SERVER_IMAGE / AGENTHUB_WORKSPACE_IMAGE
+  // (=:local). Without this the TUI built the :local images but wrote the
+  // published-image defaults to .env, so the stack ran an image it never
+  // pulled and session creation 404'd on "No such image".
+  const [cfg, setCfg] = useState<InstallConfig>(() => applyEnvOverrides(emptyConfig()));
   const [prereq, setPrereq] = useState<PrereqResult | null>(null);
   const [artifacts, setArtifacts] = useState<InstallArtifacts | null>(null);
   const [error, setError] = useState<string>("");
