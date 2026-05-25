@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { Box, Text, useApp, useInput } from "ink";
+import { Box, Text, useApp, useInput, useStdin } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
 import Spinner from "ink-spinner";
 import {
   emptyConfig,
+  infisicalConsoleUrl,
   type InstallConfig,
   type ProvisionerMode,
 } from "./lib/config.js";
 import type { AccessMode } from "./lib/access/types.js";
 import { checkPrereqs, type PrereqResult } from "./lib/prereq.js";
+import { resetRequested } from "./lib/idempotent.js";
 import { TaskStore, type TaskState } from "./lib/engine/task-store.js";
 import { openInstallLog, type InstallLog } from "./lib/engine/log-file.js";
 import {
@@ -85,10 +87,20 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (step !== "prereq") return;
-    void checkPrereqs({ requirePorts: [80, 443] }).then((r) => {
+    // Under --reset the old stack is about to be torn down, so don't fail the
+    // port check on ports it's currently holding.
+    const requirePorts = resetRequested(process.env) ? [] : [80, 443];
+    void checkPrereqs({ requirePorts }).then((r) => {
       setPrereq(r);
     });
   }, [step]);
+
+  // Set the process exit code on the final screen so the wrapper (index.tsx)
+  // and scripts can tell success from failure — matches the headless contract
+  // (3 = install failure).
+  useEffect(() => {
+    if (step === "done") process.exitCode = error ? 3 : 0;
+  }, [step, error]);
 
   if (step === "welcome") {
     return (
@@ -368,7 +380,7 @@ export const App: React.FC = () => {
             <Text>Admin user: admin</Text>
             <Text>Admin password: {artifacts.adminPassword}</Text>
             <Box marginTop={1} />
-            <Text dimColor>Infisical console: https://secrets.{cfg.domain}/</Text>
+            <Text dimColor>Infisical console: {infisicalConsoleUrl(cfg)}/</Text>
             <Text dimColor>  email: {artifacts.infisicalAdminEmail}</Text>
             <Text dimColor>  password: {artifacts.infisicalAdminPassword}</Text>
             <Box marginTop={1} />
@@ -394,17 +406,22 @@ const ExitAfter: React.FC<{ exit: () => void; ms?: number }> = ({ exit, ms = 300
 };
 
 // Final-screen exit: wait for a keypress so the admin password + URL stay on
-// screen until the operator is ready. A long safety-net timeout prevents a
-// permanent hang if stdin is somehow unreadable.
+// screen until the operator is ready. When stdin can't be put in raw mode
+// (no keypress is capturable), don't strand the operator at a prompt that can
+// never resolve — exit promptly instead. A safety-net timeout backstops both
+// paths so the process can never hang forever.
 const WaitForKey: React.FC<{ exit: () => void }> = ({ exit }) => {
-  useInput(() => exit());
+  const { isRawModeSupported } = useStdin();
+  useInput(() => exit(), { isActive: isRawModeSupported });
   useEffect(() => {
-    const t = setTimeout(() => exit(), 600_000);
+    const t = setTimeout(() => exit(), isRawModeSupported ? 600_000 : 300);
     return () => clearTimeout(t);
-  }, [exit]);
+  }, [exit, isRawModeSupported]);
   return (
     <Box marginTop={1}>
-      <Text dimColor>Press any key to finish.</Text>
+      <Text dimColor>
+        {isRawModeSupported ? "Press any key to finish." : "Finishing…"}
+      </Text>
     </Box>
   );
 };

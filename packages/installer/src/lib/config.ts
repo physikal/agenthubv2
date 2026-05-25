@@ -90,6 +90,25 @@ export function emptyConfig(): InstallConfig {
   };
 }
 
+/** http/https for the access mode. lan serves plain HTTP; public uses TLS. */
+function accessScheme(cfg: InstallConfig): string {
+  return cfg.accessMode === "public" ? "https" : "http";
+}
+
+/** The URL the operator reaches AgentHub at (matches AGENTHUB_PUBLIC_URL). */
+export function appUrl(cfg: InstallConfig): string {
+  return `${accessScheme(cfg)}://${cfg.domain}`;
+}
+
+/**
+ * The bundled Infisical admin console URL (matches AGENTHUB_INFISICAL_URL).
+ * Runs on :8443 of the same host — publicHost wins over domain so lan installs
+ * with DOMAIN=localhost still point at the LAN IP the operator browses from.
+ */
+export function infisicalConsoleUrl(cfg: InstallConfig): string {
+  return `${accessScheme(cfg)}://${cfg.publicHost || cfg.domain}:8443`;
+}
+
 export function renderEnv(cfg: InstallConfig): string {
   // For localhost installs the user typically reaches the box by LAN IP or
   // SSH tunnel, so a strict Host(localhost) rule locks them out. PathPrefix(/)
@@ -120,7 +139,7 @@ export function renderEnv(cfg: InstallConfig): string {
     ...(composeFile ? [composeFile] : []),
     `DOMAIN=${cfg.domain}`,
     `AGENTHUB_ACCESS_MODE=${cfg.accessMode}`,
-    `AGENTHUB_PUBLIC_URL=${cfg.accessMode === "public" ? "https" : "http"}://${cfg.domain}`,
+    `AGENTHUB_PUBLIC_URL=${appUrl(cfg)}`,
     `AGENTHUB_TRAEFIK_ENTRYPOINT=${cfg.accessMode === "public" ? "websecure" : "web"}`,
     // Per-mode wiring for the Infisical admin console at :8443. lan = plain
     // HTTP (no cert at all); public = TLS with Traefik's default self-signed
@@ -131,7 +150,7 @@ export function renderEnv(cfg: InstallConfig): string {
     // from — publicHost takes precedence over domain because on lan-mode
     // installs domain is often "localhost" but users access via LAN IP.
     `AGENTHUB_INFISICAL_TLS=${cfg.accessMode === "public" ? "true" : "false"}`,
-    `AGENTHUB_INFISICAL_URL=${cfg.accessMode === "public" ? "https" : "http"}://${cfg.publicHost || cfg.domain}:8443`,
+    `AGENTHUB_INFISICAL_URL=${infisicalConsoleUrl(cfg)}`,
     `TLS_EMAIL=${cfg.tlsEmail}`,
     `AGENTHUB_HOST_RULE=${hostRule}`,
     `AGENTHUB_PUBLIC_HOST=${cfg.publicHost}`,

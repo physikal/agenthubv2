@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import {
   applyEnvOverrides,
   emptyConfig,
+  infisicalConsoleUrl,
   missingRequiredForHeadless,
 } from "./lib/config.js";
 import { runInstall } from "./run.js";
+import { buildLocalImages } from "./lib/engine/install-engine.js";
 import { randomPassword } from "./lib/secrets.js";
 import { resolveAccessMode } from "./lib/access/resolve-mode.js";
 import type { AccessMode } from "./lib/access/types.js";
@@ -135,6 +137,12 @@ export async function runHeadless(): Promise<void> {
   }
 
   try {
+    // The headless path has no TUI engine to build the local images, so do it
+    // here before bringup. Without this, `docker compose up` fails with
+    // "No such image: agenthubv2-server:local".
+    console.log("building local images…");
+    await buildLocalImages(process.cwd(), (line) => console.log(line));
+
     const art = await runInstall(cfg, (line) => console.log(line));
     console.log("verifying front-door routing via Traefik…");
     await probeFrontDoor(cfg.domain, resolvedAccessMode);
@@ -143,7 +151,7 @@ export async function runHeadless(): Promise<void> {
     console.log(`  Admin user:     admin`);
     console.log(`  Admin password: ${art.adminPassword}`);
     console.log("");
-    console.log(`Infisical console: https://secrets.${cfg.domain}/`);
+    console.log(`Infisical console: ${infisicalConsoleUrl(cfg)}/`);
     console.log(`  Admin email:    ${art.infisicalAdminEmail}`);
     console.log(`  Admin password: ${art.infisicalAdminPassword}`);
     console.log("");

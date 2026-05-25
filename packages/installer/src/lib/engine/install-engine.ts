@@ -4,10 +4,10 @@ import { buildImage } from "./docker-build.js";
 import type { InstallLog } from "./log-file.js";
 import type { TaskStore } from "./task-store.js";
 import type { InstallConfig } from "../config.js";
-import { renderEnv } from "../config.js";
-import { randomPassword } from "../secrets.js";
+import { appUrl, renderEnv } from "../config.js";
 import {
   findComposeDir,
+  prepareIdempotentConfig,
   writeEnvFile,
   composePull,
   composeUp,
@@ -59,6 +59,32 @@ export function gitSha(repoDir: string): string {
   }
 }
 
+/**
+ * Build every `:local` image the install needs, streaming to a log. The
+ * interactive TUI builds these in the background via runBuilds; the headless
+ * path has no engine/store, so it calls this before bringup. Sequential so the
+ * streamed output stays readable; skips any image pinned to a published tag.
+ */
+export async function buildLocalImages(
+  repoDir: string,
+  onLog: (line: string) => void,
+): Promise<void> {
+  const specs = imageBuildSpecs(process.env);
+  if (specs.length === 0) return;
+  const sha = gitSha(repoDir);
+  for (const spec of specs) {
+    onLog(`building ${spec.tag}…`);
+    await buildImage({
+      tag: spec.tag,
+      dockerfile: spec.dockerfile,
+      gitSha: sha,
+      cwd: repoDir,
+      onLine: (l) => onLog(`[${spec.id}] ${l}`),
+    });
+    onLog(`built ${spec.tag}`);
+  }
+}
+
 /** Build all specs in parallel, updating the store + log. Rejects if any fail. */
 export async function runBuilds(
   specs: ImageBuildSpec[],
@@ -106,13 +132,17 @@ export async function runBringup(
   store: TaskStore,
   log: InstallLog,
 ): Promise<InstallArtifacts> {
-  const final: InstallConfig = {
-    ...cfg,
-    adminPassword: cfg.adminPassword || randomPassword(20),
-  };
   const composeDir = findComposeDir();
 
   store.setStatus("config", "running");
+  // Apply idempotent re-install / reset rules (reuse existing secrets, or
+  // refuse on an unrecoverable volume mismatch) and fill a blank admin
+  // password before anything is written to disk.
+  const final = await prepareIdempotentConfig({
+    cfg,
+    composeDir,
+    onLine: (l) => log.append("config", l),
+  });
   const envFile = writeEnvFile(final, composeDir);
   log.append("config", `wrote ${envFile}`);
   writeTraefikConfigs(final, composeDir, (l) => log.append("config", l));
@@ -127,11 +157,17 @@ export async function runBringup(
   store.setStatus("up", "done");
 
   store.setStatus("bootstrap", "running");
-  const skipBootstrap =
+  const externalInfisical =
     process.env["AGENTHUB_INFISICAL_EXTERNAL"] === "true" ||
     process.env["AGENTHUB_INFISICAL_EXTERNAL"] === "1";
+  // A re-install that reused identity creds from compose/.env is pointing at an
+  // already-bootstrapped Infisical. `infisical bootstrap --ignore-if-bootstrapped`
+  // would no-op and return an empty payload, which bootstrapInfisical treats as
+  // an error — so skip it and keep the existing creds.
+  const alreadyBootstrapped =
+    !!final.infisicalProjectId && !!final.infisicalClientId && !!final.infisicalClientSecret;
   let postBootstrap: InstallConfig = final;
-  if (skipBootstrap) {
+  if (externalInfisical) {
     log.append("bootstrap", "AGENTHUB_INFISICAL_EXTERNAL=true — skipping Infisical bootstrap.");
     if (!final.infisicalProjectId || !final.infisicalClientId || !final.infisicalClientSecret) {
       throw new Error(
@@ -140,6 +176,11 @@ export async function runBringup(
           "before running the installer.",
       );
     }
+  } else if (alreadyBootstrapped) {
+    log.append(
+      "bootstrap",
+      "Infisical already configured (reused creds from compose/.env) — skipping bootstrap.",
+    );
   } else {
     const bootstrap = await bootstrapInfisical(
       {
@@ -174,9 +215,8 @@ export async function runBringup(
   });
   store.setStatus("recreate", "done");
 
-  const scheme = final.domain === "localhost" ? "http" : "https";
   return {
-    url: `${scheme}://${final.domain}`,
+    url: appUrl(final),
     adminPassword: postBootstrap.adminPassword,
     infisicalAdminEmail: postBootstrap.infisicalAdminEmail,
     infisicalAdminPassword: postBootstrap.infisicalAdminPassword,

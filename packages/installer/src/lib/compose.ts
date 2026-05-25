@@ -4,6 +4,15 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { InstallConfig } from "./config.js";
 import { renderEnv } from "./config.js";
+import { randomPassword } from "./secrets.js";
+import {
+  COMPOSE_PROJECT,
+  DATA_VOLUMES,
+  decidePreflight,
+  loadExistingEnv,
+  resetRequested,
+  reuseExistingSecrets,
+} from "./idempotent.js";
 
 /**
  * Locate the repo's `compose/` directory. Works for both dev (file://...) and
@@ -31,6 +40,136 @@ export function writeEnvFile(cfg: InstallConfig, targetDir: string): string {
   const path = resolve(targetDir, ".env");
   writeFileSync(path, renderEnv(cfg), { mode: 0o600 });
   return path;
+}
+
+/**
+ * Resolve the config to install with, applying the idempotent re-install /
+ * reset rules before any `.env` is written. Both bringup paths (TUI engine and
+ * headless) call this so they share one source of truth:
+ *   - `--reset` (AGENTHUB_RESET=1): tear the stack + data volumes down first,
+ *     then install fresh.
+ *   - existing `compose/.env`: carry its secrets forward (volume-consistent).
+ *   - data volumes but no `.env`: throw with actionable guidance.
+ *
+ * Also fills a blank admin password with a generated one, so callers no longer
+ * do that themselves.
+ */
+export async function prepareIdempotentConfig(opts: {
+  cfg: InstallConfig;
+  composeDir: string;
+  onLine: (line: string) => void;
+}): Promise<InstallConfig> {
+  const { cfg, composeDir, onLine } = opts;
+  const reset = resetRequested(process.env);
+  let existing = loadExistingEnv(composeDir);
+  const dataVolumes = await detectDataVolumes();
+
+  const action = decidePreflight({
+    reset,
+    hasExistingEnv: existing !== null,
+    dataVolumes,
+  });
+
+  if (action.kind === "refuse") throw new Error(action.message);
+  if (action.kind === "reset") {
+    onLine("--reset requested — tearing down existing stack + data volumes…");
+    await forceTeardownProject(COMPOSE_PROJECT, onLine);
+    existing = null; // volumes wiped — old secrets no longer apply
+    onLine("existing data volumes removed; continuing with fresh secrets");
+  }
+
+  const { cfg: reused, reused: reusedKeys } = reuseExistingSecrets(cfg, existing);
+  if (reusedKeys.length > 0) {
+    onLine(
+      `reusing ${String(reusedKeys.length)} secret(s) from existing compose/.env ` +
+        `(idempotent re-install): ${reusedKeys.join(", ")}`,
+    );
+  }
+  return { ...reused, adminPassword: reused.adminPassword || randomPassword(20) };
+}
+
+/** True if a named Docker volume exists in the local volume store. */
+function dockerVolumeExists(name: string): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const proc = spawn("docker", ["volume", "inspect", name], { stdio: "ignore" });
+    proc.on("error", () => resolvePromise(false));
+    proc.on("close", (code) => resolvePromise(code === 0));
+  });
+}
+
+/** Which of the load-bearing compose data volumes are present locally. */
+export async function detectDataVolumes(): Promise<string[]> {
+  const present: string[] = [];
+  for (const name of DATA_VOLUMES) {
+    if (await dockerVolumeExists(name)) present.push(name);
+  }
+  return present;
+}
+
+/**
+ * Tear down a compose project's containers, named volumes, and network by
+ * label/name — without `docker compose down`. The reset path runs when
+ * compose/.env is gone, and `docker compose` can't even parse the compose file
+ * then (unset interpolation vars in volume specs → "invalid spec :/repo:rw").
+ * Matching on the compose project label sidesteps parsing entirely.
+ *
+ * Workspace containers/volumes (agenthub-ws-* / agenthub-home-*) aren't part of
+ * the compose project, so — like `compose down` — they're left untouched.
+ */
+export async function forceTeardownProject(
+  project: string,
+  onLine?: (line: string) => void,
+): Promise<void> {
+  const label = `label=com.docker.compose.project=${project}`;
+
+  const containers = await dockerLines(["ps", "-aq", "--filter", label]);
+  if (containers.length > 0) {
+    onLine?.(`removing ${String(containers.length)} container(s)…`);
+    await dockerSilent(["rm", "-f", ...containers], onLine);
+  }
+
+  const volumes = await dockerLines(["volume", "ls", "-q", "--filter", label]);
+  if (volumes.length > 0) {
+    onLine?.(`removing volume(s): ${volumes.join(", ")}`);
+    await dockerSilent(["volume", "rm", ...volumes], onLine);
+  }
+
+  // Network removal is best-effort: it may be absent, and a leftover is
+  // harmless — the subsequent `compose up` reuses or recreates it.
+  await dockerSilent(["network", "rm", project]).catch(() => undefined);
+}
+
+/** Run `docker <args>`, returning non-empty trimmed stdout lines. */
+function dockerLines(args: string[]): Promise<string[]> {
+  return new Promise((resolvePromise) => {
+    const proc = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    proc.stdout.on("data", (c: Buffer) => (out += c.toString()));
+    proc.on("error", () => resolvePromise([]));
+    proc.on("close", () =>
+      resolvePromise(out.split(/\r?\n/).map((s) => s.trim()).filter((s) => s.length > 0)),
+    );
+  });
+}
+
+/** Run `docker <args>`, streaming output; rejects on non-zero exit. */
+function dockerSilent(args: string[], onLine?: (line: string) => void): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const proc = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const forward = (chunk: Buffer): void => {
+      for (const line of chunk.toString().split(/\r?\n/)) {
+        if (line) onLine?.(line);
+      }
+    };
+    proc.stdout.on("data", forward);
+    proc.stderr.on("data", forward);
+    proc.on("error", reject);
+    proc.on("close", (code) =>
+      code === 0
+        ? resolvePromise()
+        : reject(new Error(`docker ${args.slice(0, 2).join(" ")} exited ${String(code)}`)),
+    );
+  });
 }
 
 export interface ComposeUpOptions {
