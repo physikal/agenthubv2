@@ -5,6 +5,8 @@ export interface AuthUser {
   username: string;
   displayName: string;
   role: "user" | "admin";
+  /** When true, the app gates on a forced password change until cleared. */
+  mustChangePassword: boolean;
 }
 
 interface AuthStore {

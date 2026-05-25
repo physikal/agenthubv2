@@ -14,6 +14,7 @@ import { Packages } from "./pages/Packages.tsx";
 import { Secrets } from "./pages/Secrets.tsx";
 import { Deployments } from "./pages/Deployments.tsx";
 import { Login } from "./pages/Login.tsx";
+import { ForcePasswordChange } from "./pages/ForcePasswordChange.tsx";
 import { useAuthStore } from "./stores/auth.ts";
 import { MigrationBanner } from "./components/access/MigrationBanner.js";
 
@@ -61,6 +62,10 @@ export function App() {
 
   if (!user) {
     return <Login />;
+  }
+
+  if (user.mustChangePassword) {
+    return <ForcePasswordChange />;
   }
 
   return (

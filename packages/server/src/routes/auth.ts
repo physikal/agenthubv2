@@ -116,6 +116,7 @@ export function authRoutes() {
       username: user.username,
       displayName: user.displayName,
       role: user.role,
+      mustChangePassword: user.mustChangePassword,
     });
   });
 
@@ -168,7 +169,7 @@ export function authRoutes() {
 
     const newHash = hashSync(body.newPassword, 12);
     db.update(schema.users)
-      .set({ passwordHash: newHash })
+      .set({ passwordHash: newHash, mustChangePassword: false })
       .where(eq(schema.users.id, user.id))
       .run();
 
@@ -193,6 +194,7 @@ export function authRoutes() {
       username: full.username,
       displayName: full.displayName,
       role: full.role,
+      mustChangePassword: full.mustChangePassword,
     });
   });
 
