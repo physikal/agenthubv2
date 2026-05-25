@@ -83,6 +83,8 @@ export class DockerDriver implements ProvisionerDriver {
 
     await this.ensureVolume(req.volumeName, req.userId);
 
+    await this.ensureImage(req.image);
+
     const name = `${this.namePrefix}-${req.workspaceId}`;
     const envEntries = Object.entries(req.env).map(
       ([k, v]) => `${k}=${v}`,
@@ -116,6 +118,41 @@ export class DockerDriver implements ProvisionerDriver {
       providerId: container.id,
       host: this.host,
     };
+  }
+
+  /**
+   * Make sure the workspace image is present locally, pulling it if not. A
+   * registry-backed WORKSPACE_IMAGE (e.g. ghcr.io/.../agenthubv2-workspace) is
+   * never fetched by the compose stack — it's only referenced at session
+   * create — so without this `createContainer` 404s with "No such image".
+   * Locally-built `:local` images are already present, so inspect succeeds and
+   * no pull is attempted.
+   */
+  private async ensureImage(image: string): Promise<void> {
+    try {
+      await this.docker.getImage(image).inspect();
+      return;
+    } catch {
+      // Not present locally — pull it below.
+    }
+    await new Promise<void>((resolve, reject) => {
+      this.docker.pull(image, (err: Error | null, stream: NodeJS.ReadableStream | undefined) => {
+        if (err || !stream) {
+          reject(
+            err ??
+              new Error(
+                `Cannot pull workspace image "${image}" — no stream returned. ` +
+                  "Check the image reference and registry access.",
+              ),
+          );
+          return;
+        }
+        this.docker.modem.followProgress(stream, (doneErr: Error | null) => {
+          if (doneErr) reject(doneErr);
+          else resolve();
+        });
+      });
+    });
   }
 
   private async ensureVolume(name: string, userId: string): Promise<void> {
