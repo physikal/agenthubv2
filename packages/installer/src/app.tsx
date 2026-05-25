@@ -674,6 +674,7 @@ const RunStep: React.FC<{
   onError: (msg: string) => void;
 }> = ({ cfg, log, buildStore, buildSpecs, onDone, onError }) => {
   const bringupRef = React.useRef(new TaskStore(BRINGUP));
+  const startedRef = React.useRef(false);
   const [tasks, setTasks] = useState<TaskState[]>([
     ...buildStore.snapshot(),
     ...bringupRef.current.snapshot(),
@@ -683,18 +684,25 @@ const RunStep: React.FC<{
       setTasks([...buildStore.snapshot(), ...bringupRef.current.snapshot()]);
     const u1 = buildStore.subscribe(refresh);
     const u2 = bringupRef.current.subscribe(refresh);
-    let cancelled = false;
-    void (async () => {
-      try {
-        await waitForBuilds(buildStore, buildSpecs);
-        const art = await runBringup(cfg, bringupRef.current, log);
-        if (!cancelled) onDone(art);
-      } catch (err) {
-        if (!cancelled) onError(failureTail(err, log));
-      }
-    })();
+    // Launch the bringup exactly once. The effect re-runs whenever the inline
+    // onDone/onError props change identity on a parent re-render (which happens
+    // on every build-progress tick while images are still building). Without
+    // this guard each re-run spawns another concurrent runBringup, and the
+    // parallel Infisical-CLI installs clobber each other in /tmp
+    // (ENOTEMPTY / uv_cwd) while one flow reports a spurious failure.
+    if (!startedRef.current) {
+      startedRef.current = true;
+      void (async () => {
+        try {
+          await waitForBuilds(buildStore, buildSpecs);
+          const art = await runBringup(cfg, bringupRef.current, log);
+          onDone(art);
+        } catch (err) {
+          onError(failureTail(err, log));
+        }
+      })();
+    }
     return () => {
-      cancelled = true;
       u1();
       u2();
     };
