@@ -6,6 +6,7 @@ import type { InstallConfig } from "./config.js";
 import { renderEnv } from "./config.js";
 import { randomPassword } from "./secrets.js";
 import {
+  COMPOSE_PROJECT,
   DATA_VOLUMES,
   decidePreflight,
   loadExistingEnv,
@@ -72,11 +73,7 @@ export async function prepareIdempotentConfig(opts: {
   if (action.kind === "refuse") throw new Error(action.message);
   if (action.kind === "reset") {
     onLine("--reset requested — tearing down existing stack + data volumes…");
-    const envFile = resolve(composeDir, ".env");
-    await composeDown(
-      { composeDir, ...(existsSync(envFile) ? { envFile } : {}), onLine },
-      { volumes: true },
-    );
+    await forceTeardownProject(COMPOSE_PROJECT, onLine);
     existing = null; // volumes wiped — old secrets no longer apply
     onLine("existing data volumes removed; continuing with fresh secrets");
   }
@@ -109,25 +106,59 @@ export async function detectDataVolumes(): Promise<string[]> {
   return present;
 }
 
-/** `docker compose down [-v] --remove-orphans` for a clean reset. */
-export function composeDown(
-  opts: { composeDir: string; envFile?: string; onLine?: (line: string) => void },
-  { volumes }: { volumes: boolean },
+/**
+ * Tear down a compose project's containers, named volumes, and network by
+ * label/name — without `docker compose down`. The reset path runs when
+ * compose/.env is gone, and `docker compose` can't even parse the compose file
+ * then (unset interpolation vars in volume specs → "invalid spec :/repo:rw").
+ * Matching on the compose project label sidesteps parsing entirely.
+ *
+ * Workspace containers/volumes (agenthub-ws-* / agenthub-home-*) aren't part of
+ * the compose project, so — like `compose down` — they're left untouched.
+ */
+export async function forceTeardownProject(
+  project: string,
+  onLine?: (line: string) => void,
 ): Promise<void> {
-  const args = [
-    "compose",
-    ...(opts.envFile && existsSync(opts.envFile) ? ["--env-file", opts.envFile] : []),
-    "-f",
-    join(opts.composeDir, "docker-compose.yml"),
-    "down",
-    ...(volumes ? ["-v"] : []),
-    "--remove-orphans",
-  ];
+  const label = `label=com.docker.compose.project=${project}`;
+
+  const containers = await dockerLines(["ps", "-aq", "--filter", label]);
+  if (containers.length > 0) {
+    onLine?.(`removing ${String(containers.length)} container(s)…`);
+    await dockerSilent(["rm", "-f", ...containers], onLine);
+  }
+
+  const volumes = await dockerLines(["volume", "ls", "-q", "--filter", label]);
+  if (volumes.length > 0) {
+    onLine?.(`removing volume(s): ${volumes.join(", ")}`);
+    await dockerSilent(["volume", "rm", ...volumes], onLine);
+  }
+
+  // Network removal is best-effort: it may be absent, and a leftover is
+  // harmless — the subsequent `compose up` reuses or recreates it.
+  await dockerSilent(["network", "rm", project]).catch(() => undefined);
+}
+
+/** Run `docker <args>`, returning non-empty trimmed stdout lines. */
+function dockerLines(args: string[]): Promise<string[]> {
+  return new Promise((resolvePromise) => {
+    const proc = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    proc.stdout.on("data", (c: Buffer) => (out += c.toString()));
+    proc.on("error", () => resolvePromise([]));
+    proc.on("close", () =>
+      resolvePromise(out.split(/\r?\n/).map((s) => s.trim()).filter((s) => s.length > 0)),
+    );
+  });
+}
+
+/** Run `docker <args>`, streaming output; rejects on non-zero exit. */
+function dockerSilent(args: string[], onLine?: (line: string) => void): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const proc = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
     const forward = (chunk: Buffer): void => {
       for (const line of chunk.toString().split(/\r?\n/)) {
-        if (line) opts.onLine?.(line);
+        if (line) onLine?.(line);
       }
     };
     proc.stdout.on("data", forward);
@@ -136,7 +167,7 @@ export function composeDown(
     proc.on("close", (code) =>
       code === 0
         ? resolvePromise()
-        : reject(new Error(`docker compose down exited ${String(code)}`)),
+        : reject(new Error(`docker ${args.slice(0, 2).join(" ")} exited ${String(code)}`)),
     );
   });
 }

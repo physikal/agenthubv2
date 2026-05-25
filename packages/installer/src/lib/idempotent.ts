@@ -21,6 +21,9 @@ import type { InstallConfig } from "./config.js";
  *      hanging. `--reset` (AGENTHUB_RESET=1) overrides by wiping the volumes.
  */
 
+/** docker-compose project name (from `name: agenthub` in docker-compose.yml). */
+export const COMPOSE_PROJECT = "agenthub";
+
 /** Compose-project volumes that hold load-bearing state (project name: agenthub). */
 export const DATA_VOLUMES = [
   "agenthub_infisical-pg-data",
