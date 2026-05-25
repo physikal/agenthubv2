@@ -19,7 +19,7 @@ Monorepo packages:
 - **Server image**: `docker/Dockerfile.server` (includes `git` for the Version endpoint)
 - **Updater image**: `docker/Dockerfile.updater` (alpine + git + docker-cli, used by web UI "Update now")
 - **Compose bundle**: `compose/docker-compose.yml`
-- **Operator CLI**: `/usr/local/bin/agenthub` (installed by `scripts/install.sh`, source at `scripts/agenthub`). Subcommands: `update` / `status` / `logs` / `restart` / `version`.
+- **Operator CLI**: `/usr/local/bin/agenthub` (installed by `scripts/install.sh`, source at `scripts/agenthub`). Subcommands: `update` / `status` / `logs` / `restart` / `version` / `backup-install` / `restore-install` / `backup-workspace` / `restore-workspace` / `reconfigure-access` / `uninstall`. `uninstall` tears down the compose stack, workspace containers/volumes (`agenthub-ws-*` / `agenthub-home-*`), `:local` images, the CLI, `/etc/agenthub`, and the repo checkout — flags `--keep-data` / `--keep-images` / `--keep-repo` / `--yes` / `--dry-run`.
 - **Repo mount**: the server container has the install's git checkout at `/repo` (rw) so `/api/admin/version` can shell to git and `/api/admin/update` can spawn the updater container.
 
 ## Development

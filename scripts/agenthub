@@ -8,6 +8,7 @@
 #   agenthub logs [service]    Tail compose logs (defaults to agenthub-server).
 #   agenthub restart [service] Restart a service (defaults to all).
 #   agenthub version           Current git SHA + commit date.
+#   agenthub uninstall         Tear down the stack + data + images + CLI + repo.
 #
 # Installed to /usr/local/bin/agenthub by scripts/install.sh. Reads the
 # install directory from /etc/agenthub/config. Re-run scripts/install.sh
@@ -806,6 +807,132 @@ try {
 EOF
 }
 
+# Remove everything an install creates. The compose stack (containers,
+# the `agenthub` network, and the four named volumes) comes down via
+# `compose down`; the per-session workspace artifacts the docker
+# provisioner creates at runtime (`agenthub-ws-*` containers,
+# `agenthub-home-*` volumes) are NOT compose-managed, so they're removed
+# explicitly. The locally-built `agenthubv2-*:local` images, the CLI on
+# PATH, /etc/agenthub, and the git checkout are removed last.
+#
+#   --keep-data    keep all volumes (DB, Infisical secrets, certs, homes)
+#   --keep-images  leave the agenthubv2-*:local images in place
+#   --keep-repo    leave the git checkout ($AGENTHUB_DIR) on disk
+#   --yes / -y     skip the confirmation prompt (required for non-TTY)
+#   --dry-run      print the plan and exit without changing anything
+cmd_uninstall() {
+  local keep_data=0 keep_images=0 keep_repo=0 assume_yes=0 dry_run=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --keep-data)   keep_data=1;   shift ;;
+      --keep-images) keep_images=1; shift ;;
+      --keep-repo)   keep_repo=1;   shift ;;
+      --yes|-y)      assume_yes=1;  shift ;;
+      --dry-run)     dry_run=1;     shift ;;
+      *) die "unknown flag: $1 (uninstall flags: --keep-data --keep-images --keep-repo --yes --dry-run)" ;;
+    esac
+  done
+
+  local cli_path config_dir
+  cli_path="$(command -v agenthub 2>/dev/null || echo /usr/local/bin/agenthub)"
+  config_dir="$(dirname "$CONFIG_FILE")"
+
+  # Runtime workspace artifacts (created by the docker provisioner, not by
+  # compose). Enumerated up front so the plan can report counts and so a
+  # second pass isn't needed after `compose down`.
+  local ws_containers ws_volumes ws_ct_count ws_vol_count
+  ws_containers="$($SUDO docker ps -aq --filter 'name=agenthub-ws-' 2>/dev/null || true)"
+  ws_volumes="$($SUDO docker volume ls -q --filter 'name=agenthub-home-' 2>/dev/null || true)"
+  ws_ct_count="$(printf '%s' "$ws_containers" | grep -c . || true)"
+  ws_vol_count="$(printf '%s' "$ws_volumes" | grep -c . || true)"
+
+  printf '%sAgentHub uninstall — plan%s\n' "$c_bold" "$c_reset"
+  printf '  compose stack : down %s--remove-orphans (traefik, infisical x3, agenthub-server)\n' \
+    "$([[ $keep_data -eq 0 ]] && printf -- '-v ')"
+  printf '  workspaces    : remove %s container(s)\n' "$ws_ct_count"
+  if [[ $keep_data -eq 1 ]]; then
+    printf '  data volumes  : %sKEPT%s (SQLite DB, Infisical Postgres, certs, %s workspace home volume(s))\n' \
+      "$c_yel" "$c_reset" "$ws_vol_count"
+  else
+    printf '  data volumes  : %sWIPED%s — SQLite DB + Infisical Postgres (all provider secrets) + TLS certs + %s workspace home volume(s)\n' \
+      "$c_red" "$c_reset" "$ws_vol_count"
+  fi
+  printf '  images        : %s\n' \
+    "$([[ $keep_images -eq 1 ]] && echo 'kept' || echo 'remove agenthubv2-{server,workspace,updater}:local (if present)')"
+  printf '  CLI           : %s\n' "$cli_path"
+  printf '  config        : %s/\n' "$config_dir"
+  printf '  install dir   : %s%s\n' "$AGENTHUB_DIR" "$([[ $keep_repo -eq 1 ]] && echo '  (kept)' || echo '  (removed)')"
+
+  if [[ "$dry_run" -eq 1 ]]; then
+    msg "--dry-run: nothing was changed."
+    return 0
+  fi
+
+  if [[ "$assume_yes" -eq 0 ]]; then
+    [[ "$keep_data" -eq 0 ]] && warn "This DESTROYS all data. Run 'agenthub backup-install' first if you want a snapshot."
+    if [[ ! -t 0 ]]; then
+      die "refusing to uninstall non-interactively without --yes (stdin is not a TTY)"
+    fi
+    local reply
+    printf "Type %suninstall%s to proceed: " "$c_bold" "$c_reset"
+    read -r reply
+    [[ "$reply" == "uninstall" ]] || die "aborted (you typed '${reply}')"
+  fi
+
+  # 1. Workspace containers first — they hold endpoints on the `agenthub`
+  #    network, so `compose down` can't remove the network until they're gone.
+  if [[ -n "$ws_containers" ]]; then
+    msg "removing $ws_ct_count workspace container(s)"
+    # shellcheck disable=SC2086
+    $SUDO docker rm -f $ws_containers >/dev/null 2>&1 || warn "some workspace containers could not be removed"
+  fi
+
+  # 2. The compose stack + the `agenthub` network. -v also drops the four
+  #    named volumes (traefik-letsencrypt, infisical-pg-data,
+  #    infisical-redis-data, agenthub-data) unless data is being kept.
+  msg "bringing down the compose stack"
+  if [[ "$keep_data" -eq 1 ]]; then
+    compose down --remove-orphans || warn "compose down reported errors — continuing"
+  else
+    compose down -v --remove-orphans || warn "compose down -v reported errors — continuing"
+  fi
+
+  # 3. Workspace home volumes (only after their containers are gone).
+  if [[ "$keep_data" -eq 0 && -n "$ws_volumes" ]]; then
+    msg "removing $ws_vol_count workspace home volume(s)"
+    # shellcheck disable=SC2086
+    $SUDO docker volume rm $ws_volumes >/dev/null 2>&1 || warn "some workspace volumes could not be removed (still in use?)"
+  fi
+
+  # 4. The named bridge network, in case an orphan endpoint kept it alive
+  #    past `compose down`. Named `agenthub` in the compose file.
+  $SUDO docker network rm agenthub >/dev/null 2>&1 || true
+
+  # 5. Locally-built images. Registry-pinned installs won't have :local
+  #    tags — that's fine, rmi just no-ops. Shared base images
+  #    (traefik/postgres/redis/infisical) are intentionally left alone.
+  if [[ "$keep_images" -eq 0 ]]; then
+    msg "removing locally-built images"
+    $SUDO docker rmi agenthubv2-server:local agenthubv2-workspace:local agenthubv2-updater:local >/dev/null 2>&1 || true
+  fi
+
+  # 6. Host files last. cd / first so we're never deleting our own cwd; the
+  #    CLI on PATH is the installed /usr/local/bin copy, not this repo file,
+  #    so removing the checkout mid-run is safe.
+  cd /
+  msg "removing CLI ($cli_path) + config ($config_dir/)"
+  $SUDO rm -f "$cli_path"
+  $SUDO rm -rf "$config_dir"
+  if [[ "$keep_repo" -eq 0 ]]; then
+    msg "removing install dir $AGENTHUB_DIR"
+    $SUDO rm -rf "$AGENTHUB_DIR"
+  fi
+
+  ok "AgentHub uninstalled."
+  [[ "$keep_data" -eq 1 ]] && msg "data volumes kept — a fresh install will reattach them."
+  [[ "$keep_repo" -eq 1 ]] && msg "install dir left at $AGENTHUB_DIR"
+}
+
 cmd_logs() {
   local svc="${1:-agenthub-server}"
   compose logs -f --tail=100 "$svc"
@@ -848,6 +975,10 @@ Commands:
   logs [service]         Tail compose logs (default: agenthub-server).
   restart [service...]   Restart services (default: all).
   version                Current git SHA + date.
+  uninstall [...]        Remove the stack, data, images, CLI, and repo.
+                         Flags: --keep-data, --keep-images, --keep-repo,
+                         --yes/-y, --dry-run. Prompts for confirmation
+                         (type "uninstall") unless --yes is given.
 
 Config: /etc/agenthub/config (set AGENTHUB_DIR=/path/to/agenthubv2)
 Override via AGENTHUB_CONFIG=/other/path/config
@@ -881,6 +1012,7 @@ case "${1:-}" in
   logs)    shift; cmd_logs "$@" ;;
   restart) shift; cmd_restart "$@" ;;
   version) shift; cmd_version ;;
+  uninstall) shift; cmd_uninstall "$@" ;;
   -h|--help|help|"") usage ;;
   *)       die "unknown command: $1 (try: agenthub --help)" ;;
 esac
