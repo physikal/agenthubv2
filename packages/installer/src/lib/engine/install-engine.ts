@@ -59,6 +59,32 @@ export function gitSha(repoDir: string): string {
   }
 }
 
+/**
+ * Build every `:local` image the install needs, streaming to a log. The
+ * interactive TUI builds these in the background via runBuilds; the headless
+ * path has no engine/store, so it calls this before bringup. Sequential so the
+ * streamed output stays readable; skips any image pinned to a published tag.
+ */
+export async function buildLocalImages(
+  repoDir: string,
+  onLog: (line: string) => void,
+): Promise<void> {
+  const specs = imageBuildSpecs(process.env);
+  if (specs.length === 0) return;
+  const sha = gitSha(repoDir);
+  for (const spec of specs) {
+    onLog(`building ${spec.tag}…`);
+    await buildImage({
+      tag: spec.tag,
+      dockerfile: spec.dockerfile,
+      gitSha: sha,
+      cwd: repoDir,
+      onLine: (l) => onLog(`[${spec.id}] ${l}`),
+    });
+    onLog(`built ${spec.tag}`);
+  }
+}
+
 /** Build all specs in parallel, updating the store + log. Rejects if any fail. */
 export async function runBuilds(
   specs: ImageBuildSpec[],
