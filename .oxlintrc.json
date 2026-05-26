@@ -13,7 +13,13 @@
     "react/react-in-jsx-scope": "off",
     "unicorn/no-array-sort": "off",
     "unicorn/consistent-function-scoping": "off",
-    "no-underscore-dangle": "off"
+    "no-underscore-dangle": "off",
+    "no-restricted-imports": ["error", {
+      "patterns": [{
+        "regex": "^\\.\\./",
+        "message": "Use the @/ path alias (or ./ for same-dir siblings) instead of ../ parent-relative imports."
+      }]
+    }]
   },
   "ignorePatterns": ["**/dist/**", "**/node_modules/**"]
 }

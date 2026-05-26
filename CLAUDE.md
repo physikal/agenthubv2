@@ -45,11 +45,13 @@ pnpm --filter @agenthub/server exec vitest run -t "test name substring"
 
 All source packages (`server`, `installer`, `web`) use `@/*` as an alias for their own `src/*`. Write imports as `@/db/index.js` instead of `../../db/index.js`. The alias is wired in three ways:
 
-- **typecheck / tsx dev** — `baseUrl` + `paths` in each package's `tsconfig.json`.
+- **typecheck / tsx dev** — `paths` in each package's `tsconfig.json` (NO `baseUrl`: with `baseUrl` set, `tsc-alias` rewrites bare npm imports that collide with a local dir — e.g. `from "ws"` → `../ws` since `src/ws/` exists — and prod `node` crashes with `ERR_UNSUPPORTED_DIR_IMPORT`. `paths` resolve relative to the tsconfig without `baseUrl`).
 - **vitest** — `vite-tsconfig-paths` plugin in each package's `vitest.config.ts` (and `vite.config.ts` for web).
 - **prod `node dist`** (server + installer only) — `tsc-alias` runs after `tsc` in the `build` script and rewrites `@/...` specifiers in `dist/` to plain relative paths. `rg "@/" packages/<pkg>/dist` should be empty after a build.
 
 `agent` is skipped — it has no parent-relative imports.
+
+oxlint enforces the alias: the `no-restricted-imports` rule (pattern regex `^\.\./`) fails any new `../` parent import — use `@/` (or `./` for same-dir siblings).
 
 ### Lint configuration (`.oxlintrc.json`)
 oxlint 1.66.0. Formatting enforcement is deferred — `oxfmt` is still 0.x pre-stable.
