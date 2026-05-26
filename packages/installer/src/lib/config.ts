@@ -97,6 +97,24 @@ export function emptyConfig(): InstallConfig {
   };
 }
 
+/**
+ * Default `publicHost` to the box's LAN IP for localhost installs. Without it,
+ * `AGENTHUB_PUBLIC_HOST` falls back to `DOMAIN=localhost` and local-docker
+ * deploy URLs come out as `http://localhost:<port>` — unreachable from any
+ * browser but the host's own. Real-domain installs (`domain !== "localhost"`)
+ * already resolve, so they're left alone. No-op when `lanIp` is null or the
+ * operator set an explicit `publicHost`.
+ */
+export function withPublicHostFallback(
+  cfg: InstallConfig,
+  lanIp: string | null,
+): InstallConfig {
+  if (cfg.publicHost) return cfg;
+  if (cfg.domain && cfg.domain !== "localhost") return cfg;
+  if (!lanIp) return cfg;
+  return { ...cfg, publicHost: lanIp };
+}
+
 /** http/https for the access mode. lan serves plain HTTP; public uses TLS. */
 function accessScheme(cfg: InstallConfig): string {
   return cfg.accessMode === "public" ? "https" : "http";
