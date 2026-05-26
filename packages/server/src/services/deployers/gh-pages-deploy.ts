@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.js";
 import {
   disablePages,
@@ -8,6 +7,7 @@ import {
 } from "../providers/github.js";
 import { requireGitHubCreds } from "../providers/github-pages.js";
 import { DeployError } from "../deploy-error.js";
+import { updateDeployment as updateStatus } from "./db.js";
 
 /**
  * Enable (or re-point) GitHub Pages on a repo under the user's
@@ -45,16 +45,6 @@ function parseGithubUrl(url: string): ParsedRepo {
     throw new DeployError(`GH Pages requires a github.com URL, got: ${url}`);
   }
   return { owner: m[1], repo: m[2] };
-}
-
-function updateStatus(
-  deployId: string,
-  patch: Partial<typeof schema.deployments.$inferInsert>,
-): void {
-  db.update(schema.deployments)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(eq(schema.deployments.id, deployId))
-    .run();
 }
 
 export async function ghPagesDeploy(
