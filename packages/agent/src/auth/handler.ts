@@ -1,5 +1,6 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { chownToCoder, ensureCoderDir } from "./fs-perms.js";
 import type { AuthInbound, AuthOutbound } from "./protocol.js";
 
 export interface ProcessHandle {
@@ -81,12 +82,14 @@ export class AuthHandler {
   }
 
   private async hydrate(msg: Extract<AuthInbound, { type: "auth.hydrate" }>): Promise<void> {
-    const { mkdir, writeFile } = await import("node:fs/promises");
+    const { writeFile } = await import("node:fs/promises");
     const { dirname } = await import("node:path");
     let sawClaudeCode = false;
     for (const entry of msg.entries) {
-      await mkdir(dirname(entry.path), { recursive: true, mode: 0o700 });
+      await ensureCoderDir(dirname(entry.path));
       await writeFile(entry.path, Buffer.from(entry.contentsBase64, "base64"), { mode: 0o600 });
+      // The root agent wrote the file — hand it to coder so the CLI can read it.
+      await chownToCoder(entry.path);
       if (entry.tool === "claude-code") sawClaudeCode = true;
     }
     if (sawClaudeCode) await markClaudeOnboarded(this.deps.claudeJsonPath).catch(() => undefined);
