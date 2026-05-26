@@ -90,6 +90,7 @@ export async function* runReconfigureContainer(
     }
   });
 
+  // eslint-disable-next-line no-unmodified-loop-condition -- `done` is set by the async `close` event handler outside the loop body
   while (!done || lines.length > 0) {
     if (lines.length > 0) {
       yield lines.shift()!;

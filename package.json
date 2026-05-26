@@ -16,5 +16,8 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test"
+  },
+  "devDependencies": {
+    "oxlint": "1.66.0"
   }
 }

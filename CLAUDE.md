@@ -30,7 +30,7 @@ Toolchain is pinned: Node ≥22, pnpm 10.12.1 (see `packageManager` in root `pac
 pnpm install
 pnpm dev          # all packages in parallel (web + server + agent)
 pnpm typecheck    # must pass before commit
-pnpm lint         # per-package lint (runs where defined)
+pnpm lint         # oxlint across all 4 source packages (server/web/agent/installer); config at .oxlintrc.json
 pnpm test         # vitest unit suite (installer + server + agent)
 pnpm build        # production build
 ```
@@ -40,6 +40,17 @@ Run a single test file (must be scoped to the package that owns it):
 pnpm --filter @agenthub/server exec vitest run path/to/file.test.ts
 pnpm --filter @agenthub/server exec vitest run -t "test name substring"
 ```
+
+### Lint configuration (`.oxlintrc.json`)
+oxlint 1.66.0. Formatting enforcement is deferred — `oxfmt` is still 0.x pre-stable.
+
+Rules disabled and why:
+- `react/react-in-jsx-scope` — legacy JSX transform rule; React 19 uses `jsx: react-jsx` (no `import React` needed).
+- `unicorn/no-array-sort` — opinionated; high churn, low value on this codebase.
+- `unicorn/consistent-function-scoping` — opinionated; high churn, low value.
+- `no-underscore-dangle` — opinionated; private-field convention is used intentionally in several places.
+- `no-unmodified-loop-condition` (inline disable in `tls/reconfigure.ts`) — false positive; `done` is set by an async `close` event handler outside the synchronous loop body.
+- CSS `import/no-unassigned-import` (inline disable in `useTerminal.ts` + `main.tsx`) — legitimate Vite side-effect CSS imports.
 
 ## Architecture decisions
 

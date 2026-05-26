@@ -299,7 +299,7 @@ async function authFetch<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...((init.headers as Record<string, string> | undefined) ?? {}),
+    ...(init.headers as Record<string, string> | undefined),
   };
   if (bearer) headers["Authorization"] = `Bearer ${bearer}`;
   const r = await fetch(url, { ...init, headers });

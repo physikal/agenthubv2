@@ -119,7 +119,7 @@ export function AgentHubPanel() {
   }, []);
 
   useEffect(() => {
-    if (!progress) return;
+    if (!progressRef.current) return;
 
     const interval = setInterval(() => {
       void (async () => {
@@ -220,11 +220,11 @@ export function AgentHubPanel() {
       setStreamState("ended");
       es.close();
     });
-    es.onerror = () => {
+    es.addEventListener("error", () => {
       if (aborted) return;
       setStreamState((prev) => (prev === "live" ? "ended" : "error"));
       es.close();
-    };
+    });
     return () => { aborted = true; es.close(); };
   }, [progress?.containerName, progress?.phase, advancePhase]);
 

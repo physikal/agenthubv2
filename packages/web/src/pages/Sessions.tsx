@@ -9,7 +9,7 @@ export function Sessions() {
     active,
     completed,
     older,
-    selectedId,
+    selectedId: _selectedId,
     fetchSessions,
     selectSession,
     endSession,

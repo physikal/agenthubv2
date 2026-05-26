@@ -18,6 +18,7 @@
     "dev": "tsx src/index.tsx",
     "build": "tsc",
     "start": "node dist/index.js",
+    "lint": "oxlint src",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

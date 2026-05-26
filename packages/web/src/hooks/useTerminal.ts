@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+// eslint-disable-next-line import/no-unassigned-import -- CSS side-effect import, loaded by Vite's CSS pipeline
 import "@xterm/xterm/css/xterm.css";
 import { csrfToken } from "../lib/api.js";
 
@@ -198,7 +199,7 @@ export function useTerminal(options: UseTerminalOptions) {
         const label = `Image ${String(imageCountRef.current)}`;
         setUploads((list) => [...list, { id, label, status: "uploading" }]);
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.addEventListener("load", () => {
           const base64 = (reader.result as string).split(",")[1];
           if (!base64) {
             setChip(id, { status: "error" });
@@ -225,7 +226,7 @@ export function useTerminal(options: UseTerminalOptions) {
               setChip(id, { status: "error" });
               dropChip(id, 4000);
             });
-        };
+        });
         reader.readAsDataURL(blob);
       };
 

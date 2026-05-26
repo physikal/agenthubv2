@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { eq, and } from "drizzle-orm";
-import yaml from "js-yaml";
+import { load as yamlLoad } from "js-yaml";
 import { db, schema } from "../db/index.js";
 import {
   SSH_OPTS,
@@ -229,7 +229,7 @@ interface ComposePortObject {
 export function firstPublicTcpPort(composeText: string): number | null {
   let doc: ComposeDoc;
   try {
-    doc = (yaml.load(composeText) ?? {}) as ComposeDoc;
+    doc = (yamlLoad(composeText) ?? {}) as ComposeDoc;
   } catch {
     return null;
   }
@@ -274,7 +274,7 @@ export function firstPublicTcpPort(composeText: string): number | null {
 export function externalEnvFileRefs(composeText: string): string[] {
   let doc: ComposeDoc;
   try {
-    doc = (yaml.load(composeText) ?? {}) as ComposeDoc;
+    doc = (yamlLoad(composeText) ?? {}) as ComposeDoc;
   } catch {
     return [];
   }
@@ -552,7 +552,7 @@ export async function deploy(
         let userCompose: string | null = null;
         if (input.composePath) {
           // Allow subfolder paths like "docker/docker-compose.yml".
-          if (!/^[a-zA-Z0-9._\-\/]+$/.test(input.composePath) || input.composePath.includes("..")) {
+          if (!/^[a-zA-Z0-9._\-/]+$/.test(input.composePath) || input.composePath.includes("..")) {
             throw new DeployError(`Invalid composePath: ${input.composePath}`);
           }
           const check = await sshExec(

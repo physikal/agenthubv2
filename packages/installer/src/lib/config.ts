@@ -1,6 +1,6 @@
 import { randomHex, randomPassword } from "./secrets.js";
 import { requiredEnvVarsFor } from "./tls/lego-providers.js";
-import { VALID_ACCESS_MODES, type AccessMode, type PublicTlsMode } from "./access/types.js";
+import { VALID_ACCESS_MODES, type AccessMode } from "./access/types.js";
 export type { AccessMode, PublicTlsMode } from "./access/types.js";
 
 export type ProvisionerMode = "docker" | "dokploy-remote";

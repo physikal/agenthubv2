@@ -109,7 +109,7 @@ export async function restoreWorkspace(opts: RestoreOptions): Promise<{ extracte
     const stderr = (err as { stderr?: string }).stderr ?? "";
     const tail = stderr.slice(-500);
     throw new Error(
-      `restoreWorkspace failed for user ${opts.userId}: ${tail || String(err)}`,
+      `restoreWorkspace failed for user ${opts.userId}: ${tail || String(err)}`, { cause: err },
     );
   }
 

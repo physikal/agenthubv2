@@ -161,7 +161,7 @@ function buildCompose(
     "    ports:",
     `      - "${String(hostPort)}:${String(containerPort)}"`,
   ];
-  const env = { PORT: String(containerPort), ...(envVars ?? {}) };
+  const env = { PORT: String(containerPort), ...envVars };
   lines.push("    environment:");
   for (const [k, v] of Object.entries(env)) {
     // Keep values single-line + escape double quotes.

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import WebSocket from "ws";
+import { WebSocket } from "ws";
 import { db, schema } from "../db/index.js";
 import type { Session, SessionStatus } from "../db/schema.js";
 import type {
