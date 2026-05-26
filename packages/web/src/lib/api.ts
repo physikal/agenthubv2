@@ -1,3 +1,10 @@
+// ---- CSRF helper ---------------------------------------------------------
+
+function csrfToken(): string {
+  const m = /(?:^|;\s*)csrf_token=([^;]+)/.exec(document.cookie);
+  return m?.[1] ? decodeURIComponent(m[1]) : "";
+}
+
 // ---- Access/TLS admin ---------------------------------------------------
 
 export interface AccessReconfigureRequest {
@@ -21,7 +28,7 @@ export async function* streamAccessReconfigure(
 ): AsyncIterable<{ event: string; data: string }> {
   const init: RequestInit = {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
     body: JSON.stringify(req),
     credentials: "include",
   };
@@ -53,6 +60,7 @@ export async function* streamAccessReconfigure(
 export async function accessTest(): Promise<{ ok: boolean; [k: string]: unknown }> {
   const res = await fetch("/api/admin/access/test", {
     method: "POST",
+    headers: { "X-CSRF-Token": csrfToken() },
     credentials: "include",
   });
   return res.json();
@@ -83,7 +91,7 @@ export async function getHealth(): Promise<HealthResponse> {
 
 // ---- generic API helper -------------------------------------------------
 
-/** Fetch wrapper that includes credentials and handles 401 globally. */
+/** Fetch wrapper that includes credentials, handles 401 globally, and injects CSRF token. */
 export async function api(
   path: string,
   options?: RequestInit,
@@ -93,8 +101,15 @@ export async function api(
   // can serve a stale response for minutes even though the server has
   // moved on — the update modal's "Restarting server" detection
   // silently stalls because `info.current.sha` never updates.
+  const method = (options?.method ?? "GET").toUpperCase();
+  const headers = new Headers(options?.headers);
+  if (method !== "GET" && method !== "HEAD") {
+    const t = csrfToken();
+    if (t) headers.set("X-CSRF-Token", t);
+  }
   const res = await fetch(path, {
     ...options,
+    headers,
     credentials: "include",
     cache: "no-store",
   });

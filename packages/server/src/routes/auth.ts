@@ -110,6 +110,13 @@ export function authRoutes() {
       path: "/",
       maxAge: TOKEN_TTL_MS / 1000,
     });
+    setCookie(c, "csrf_token", randomBytes(32).toString("hex"), {
+      httpOnly: false,
+      secure: cookieSecureFromPublicUrl(),
+      sameSite: "Lax",
+      path: "/",
+      maxAge: TOKEN_TTL_MS / 1000,
+    });
 
     return c.json({
       id: user.id,
@@ -179,6 +186,17 @@ export function authRoutes() {
   app.get("/me", (c) => {
     const user = c.get("user");
     if (!user) return c.json({ error: "Unauthorized" }, 401);
+
+    // Ensure existing sessions always have a CSRF token without requiring re-login.
+    if (!getCookie(c, "csrf_token")) {
+      setCookie(c, "csrf_token", randomBytes(32).toString("hex"), {
+        httpOnly: false,
+        secure: cookieSecureFromPublicUrl(),
+        sameSite: "Lax",
+        path: "/",
+        maxAge: TOKEN_TTL_MS / 1000,
+      });
+    }
 
     const rows = db
       .select()

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, beforeAll, afterEach, vi } from "vite
 import { eq } from "drizzle-orm";
 import { hashSync } from "bcryptjs";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { cookieSecureFromPublicUrl } from "./auth-cookie.js";
 import { authRoutes } from "./auth.js";
 import { db, schema, initDb } from "../db/index.js";
@@ -60,6 +61,7 @@ describe("force password change on first login", () => {
   /**
    * Build a minimal composed app that mirrors the index.ts middleware chain:
    *  - /api/auth mounts before the global auth gate (public login/logout)
+   *  - CSRF double-submit middleware (session_token-gated) guards /api/*
    *  - authMiddleware guards /api/*
    *  - requirePasswordChanged gates /api/* after auth
    *  - /api/protected is a trivial echo route representing any protected endpoint
@@ -67,6 +69,20 @@ describe("force password change on first login", () => {
   function makeComposedApp() {
     const composed = new Hono();
     composed.route("/api/auth", authRoutes());
+    // CSRF double-submit: mirrors the logic in index.ts
+    composed.use("/api/*", async (c, next) => {
+      const method = c.req.method;
+      if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
+      if (c.req.header("Authorization")?.startsWith("AgentToken ")) return next();
+      if (getCookie(c, "session_token")) {
+        const header = c.req.header("X-CSRF-Token");
+        const cookie = getCookie(c, "csrf_token");
+        if (!cookie || !header || header !== cookie) {
+          return c.json({ error: "CSRF token missing or invalid" }, 403);
+        }
+      }
+      return next();
+    });
     composed.use("/api/*", async (c, next) => {
       return (authMiddleware as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
     });
@@ -74,6 +90,7 @@ describe("force password change on first login", () => {
       return (requirePasswordChanged as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
     });
     composed.get("/api/protected", (c) => c.json({ ok: true }));
+    composed.post("/api/protected", (c) => c.json({ ok: true }));
     return composed;
   }
 
@@ -108,6 +125,55 @@ describe("force password change on first login", () => {
 
     // Restore admin state so subsequent tests in this describe block can still
     // log in with the original ADMIN_PW.
+    db.update(schema.users)
+      .set({ passwordHash: hashSync(ADMIN_PW, 12), mustChangePassword: true })
+      .where(eq(schema.users.username, "admin"))
+      .run();
+  });
+
+  it("requires a CSRF token on cookie-authed mutations; login itself is exempt", async () => {
+    const app = makeComposedApp();
+
+    // Login is a POST with NO session cookie yet → must succeed without X-CSRF-Token
+    const login = await app.request("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: ADMIN_PW }),
+    });
+    expect(login.status).toBe(200);
+    const setCookies = login.headers.getSetCookie?.() ?? [login.headers.get("set-cookie") ?? ""];
+    const joined = setCookies.join("; ");
+    expect(joined).toMatch(/session_token=/);
+    expect(joined).toMatch(/csrf_token=/);
+    const session = /session_token=([^;]+)/.exec(joined)?.[1] ?? "";
+    const csrf = /csrf_token=([^;]+)/.exec(joined)?.[1] ?? "";
+    const cookie = `session_token=${session}; csrf_token=${csrf}`;
+
+    // Mutating request WITHOUT the CSRF header → 403 with CSRF error message
+    const noTok = await app.request("/api/protected", { method: "POST", headers: { cookie } });
+    expect(noTok.status).toBe(403);
+    expect((await noTok.json() as { error: string }).error).toMatch(/csrf/i);
+
+    // Change password with CSRF token so requirePasswordChanged won't block further POSTs
+    const changed = await app.request("/api/auth/change-password", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify({ currentPassword: ADMIN_PW, newPassword: "csrf-test-pw-123" }),
+    });
+    expect(changed.status).toBe(200);
+
+    // WITH matching header → passes the CSRF gate (not a 403 for CSRF)
+    const withTok = await app.request("/api/protected", {
+      method: "POST",
+      headers: { cookie, "x-csrf-token": csrf },
+    });
+    expect(withTok.status).not.toBe(403);
+
+    // GET needs no token
+    const get = await app.request("/api/protected", { headers: { cookie } });
+    expect(get.status).not.toBe(403);
+
+    // Restore admin state so subsequent tests can still log in with ADMIN_PW
     db.update(schema.users)
       .set({ passwordHash: hashSync(ADMIN_PW, 12), mustChangePassword: true })
       .where(eq(schema.users.username, "admin"))
