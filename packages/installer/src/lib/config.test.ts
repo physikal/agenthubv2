@@ -6,7 +6,38 @@ import {
   infisicalConsoleUrl,
   missingRequiredForHeadless,
   renderEnv,
+  withPublicHostFallback,
 } from "./config.js";
+
+describe("withPublicHostFallback", () => {
+  it("sets the LAN IP on a localhost install with no explicit publicHost", () => {
+    const cfg = { ...emptyConfig(), domain: "localhost", publicHost: "" };
+    expect(withPublicHostFallback(cfg, "192.168.4.70").publicHost).toBe("192.168.4.70");
+  });
+
+  it("leaves an explicit publicHost untouched", () => {
+    const cfg = { ...emptyConfig(), domain: "localhost", publicHost: "10.0.0.9" };
+    expect(withPublicHostFallback(cfg, "192.168.4.70").publicHost).toBe("10.0.0.9");
+  });
+
+  it("leaves real-domain installs alone (they already resolve)", () => {
+    const cfg = { ...emptyConfig(), domain: "agents.acme.io", publicHost: "" };
+    expect(withPublicHostFallback(cfg, "192.168.4.70").publicHost).toBe("");
+  });
+
+  it("is a no-op when the LAN IP can't be detected", () => {
+    const cfg = { ...emptyConfig(), domain: "localhost", publicHost: "" };
+    expect(withPublicHostFallback(cfg, null).publicHost).toBe("");
+  });
+
+  it("makes deploy URLs use the IP — renderEnv reflects the stamped host", () => {
+    const cfg = withPublicHostFallback(
+      { ...emptyConfig(), domain: "localhost", publicHost: "" },
+      "192.168.4.70",
+    );
+    expect(renderEnv(cfg)).toContain("AGENTHUB_PUBLIC_HOST=192.168.4.70");
+  });
+});
 
 describe("appUrl", () => {
   it("uses http for lan installs, even on a real IP/hostname", () => {

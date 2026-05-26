@@ -3,7 +3,8 @@ import { writeFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { InstallConfig } from "./config.js";
-import { DEFAULT_ADMIN_PASSWORD, renderEnv } from "./config.js";
+import { DEFAULT_ADMIN_PASSWORD, renderEnv, withPublicHostFallback } from "./config.js";
+import { detectLanIp } from "./net.js";
 import {
   COMPOSE_PROJECT,
   DATA_VOLUMES,
@@ -84,7 +85,15 @@ export async function prepareIdempotentConfig(opts: {
         `(idempotent re-install): ${reusedKeys.join(", ")}`,
     );
   }
-  return { ...reused, adminPassword: reused.adminPassword || DEFAULT_ADMIN_PASSWORD };
+  const withPassword = { ...reused, adminPassword: reused.adminPassword || DEFAULT_ADMIN_PASSWORD };
+  // Stamp deploy URLs with the box's LAN IP on localhost installs, else
+  // local-docker deploys link to http://localhost:<port> (only reachable on
+  // the host itself).
+  const final = withPublicHostFallback(withPassword, detectLanIp());
+  if (final.publicHost && final.publicHost !== withPassword.publicHost) {
+    onLine(`detected LAN IP ${final.publicHost} — deploy URLs will use it (AGENTHUB_PUBLIC_HOST)`);
+  }
+  return final;
 }
 
 /** True if a named Docker volume exists in the local volume store. */

@@ -372,6 +372,27 @@ migrate_env() {
   else
     warn "skipping access migration (run 'pnpm -C packages/installer build' if you expected this)"
   fi
+
+  # Local-docker deploy URLs are stamped with AGENTHUB_PUBLIC_HOST (which falls
+  # back to DOMAIN). On lan installs DOMAIN is usually "localhost", producing
+  # http://localhost:<port> deploy links that only work on the box itself.
+  # Backfill the host's LAN IP so the links are reachable from the operator's
+  # browser. Only touches an empty/localhost value; an explicit host is kept.
+  local cur_ph dom lan_ip
+  cur_ph="$(grep -E '^AGENTHUB_PUBLIC_HOST=' "$ENV_FILE" 2>/dev/null | cut -d= -f2-)"
+  dom="$(grep -E '^DOMAIN=' "$ENV_FILE" 2>/dev/null | cut -d= -f2-)"
+  if [[ (-z "$cur_ph" || "$cur_ph" == "localhost") && (-z "$dom" || "$dom" == "localhost") ]]; then
+    lan_ip="$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -1)"
+    [[ -z "$lan_ip" ]] && lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    if [[ -n "$lan_ip" ]]; then
+      msg "migrating: setting AGENTHUB_PUBLIC_HOST=$lan_ip so local-docker deploy URLs are reachable"
+      if grep -q '^AGENTHUB_PUBLIC_HOST=' "$ENV_FILE"; then
+        sed -i "s|^AGENTHUB_PUBLIC_HOST=.*|AGENTHUB_PUBLIC_HOST=$lan_ip|" "$ENV_FILE"
+      else
+        echo "AGENTHUB_PUBLIC_HOST=$lan_ip" >>"$ENV_FILE"
+      fi
+    fi
+  fi
 }
 
 # Install the freshly-pulled CLI script over the one on PATH. Called at
