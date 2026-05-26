@@ -76,4 +76,4 @@ Combined with `rg --vimgrep | fzf`, you have a decent keyboard-only code search 
 
 Pre-installed apt packages include the usual suspects: `curl`, `wget`, `git`, `openssh-client`, `build-essential`, `unzip`, `sudo`, `ca-certificates`. Run `apt list --installed 2>/dev/null | head -50` inside a session to see the full set.
 
-Installing more with `sudo apt install <pkg>` works but **does not persist** — anything in `/usr/` is wiped when the container is destroyed. If you need a persistent tool, install it to `/home/coder/.local/bin`, or ask us to add it to the workspace image.
+Installing more with `sudo apt install <pkg>` works but **does not persist** — anything in `/usr/` is wiped when the container is destroyed. If you need a persistent tool, install it to `/home/coder/.local/bin`, or ask us to add it to the workspace image. See [Installing dependencies](/docs/guides/dependencies/) for the full rundown.

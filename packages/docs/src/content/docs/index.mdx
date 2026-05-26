@@ -33,6 +33,12 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	<Card title="Operating AgentHub" icon="setting">
 		The `agenthub` CLI, updates, volumes, backups, and the failure modes you'll hit when something stops working.
 	</Card>
+	<Card title="How-to guides" icon="open-book">
+		Task-focused walkthroughs: installing dependencies that persist, working with private repos, and running dev servers you can open in your browser.
+	</Card>
+	<Card title="Security & hardening" icon="approve-check">
+		How workspaces are isolated, where secrets live, how the web surface is locked down — and the tradeoffs made on purpose.
+	</Card>
 </CardGrid>
 
 ## What AgentHub is, in one sentence
@@ -41,8 +47,22 @@ AgentHub is a **self-hosted web app** that boots a containerized Linux workspace
 
 Unlike hosted products, every workspace runs on hardware you own. No API keys leave your network unless you put them there yourself.
 
+## Built to run untrusted code safely
+
+A coding agent executes whatever it needs, so the platform is built to contain it. Highlights — all [documented and verifiable in the source](/docs/security/overview/):
+
+- **Isolated workspaces.** Each session gets its own Docker network and runs as a non-root user; sessions can't reach each other.
+- **Secrets in a vault, not on disk.** Provider credentials live encrypted in Infisical — never in the app database. GitHub tokens are minted per git operation and never touch the workspace filesystem.
+- **A web surface that assumes a hostile network.** HttpOnly cookie sessions, CSRF double-submit + origin checks, login rate limiting, and a forced password change on first login.
+- **Your call on host exposure.** The Docker socket mount is opt-in and gated; rootless-Docker and remote-Dokploy topologies remove it entirely.
+- **No phoning home.** Everything runs on your box — no control plane, no external registry.
+
+See [Security & hardening](/docs/security/overview/) for the full inventory, including the tradeoffs AgentHub makes on purpose.
+
 ## Where to go next
 
 - **New install?** Head to [Your first session](/docs/getting-started/first-session/).
 - **Comparing CLIs?** See [Agent CLIs · overview](/docs/clis/overview/).
+- **Installing tools in a session?** See [Installing dependencies](/docs/guides/dependencies/).
+- **Evaluating the security model?** See [Security & hardening](/docs/security/overview/).
 - **Hit a wall?** Jump to [Troubleshooting](/docs/operators/troubleshooting/).

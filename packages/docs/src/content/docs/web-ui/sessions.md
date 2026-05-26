@@ -69,6 +69,8 @@ Starting a new session mounts the same volume, so anything in `/home/coder` come
 
 The one thing that purges `/home/coder` is deleting the user. That's intentional — it's how operators clean up after someone who's no longer on the team.
 
+To install tools and dependencies that survive a rebuild, see [Installing dependencies](/docs/guides/dependencies/).
+
 ## Limitations
 
 - **One active session per user at a time** is recommended but not enforced. You *can* spin up multiple; they all share the same `agenthub-home-{userId}` volume, which causes write conflicts. Stick to one.
