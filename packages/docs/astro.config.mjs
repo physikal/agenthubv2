@@ -68,7 +68,7 @@ export default defineConfig({
             { label: "Packages", slug: "web-ui/packages" },
             { label: "Updates (admin)", slug: "web-ui/updates" },
             { label: "Integrations", slug: "web-ui/integrations" },
-            { label: "Backups", slug: "web-ui/backups" },
+            { label: "Workspace Backups", slug: "web-ui/backups" },
             { label: "Secrets", slug: "web-ui/secrets" },
             { label: "Deployments", slug: "web-ui/deployments" },
             { label: "Settings", slug: "web-ui/settings" },
