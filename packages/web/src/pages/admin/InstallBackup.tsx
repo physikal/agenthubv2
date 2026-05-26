@@ -7,9 +7,9 @@ export function InstallBackupPage() {
   return (
     <div className="flex-1 overflow-auto p-6">
       <div className="mb-6">
-        <h2 className="text-2xl font-semibold">Install Backup</h2>
+        <h2 className="text-2xl font-semibold">Platform Backup</h2>
         <p className="text-sm text-zinc-500 mt-1">
-          Backup and restore install state — compose/.env, SQLite database, and Infisical data.
+          Back up and restore platform state — compose/.env, the SQLite database, and Infisical secrets.
         </p>
       </div>
       <div className="space-y-6">

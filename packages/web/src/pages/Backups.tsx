@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { streamRun } from "@/lib/sse.ts";
+import { useAuthStore } from "@/stores/auth.ts";
+import { WorkspaceBackupPage } from "@/pages/admin/WorkspaceBackup.tsx";
 import type { WorkspaceRun } from "@/components/workspace-backup/HistoryTable.tsx";
 
 function formatBytes(bytes: number): string {
@@ -10,7 +12,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
 }
 
+// One "Workspace Backups" destination, scoped by role: admins get the
+// all-users view (pick any user, restore any volume); everyone else gets the
+// self-service view for their own /home/coder.
 export function Backups() {
+  const { user } = useAuthStore();
+  if (user?.role === "admin") return <WorkspaceBackupPage />;
+  return <SelfWorkspaceBackups />;
+}
+
+function SelfWorkspaceBackups() {
   const [runs, setRuns] = useState<WorkspaceRun[]>([]);
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -107,7 +118,7 @@ export function Backups() {
 
   return (
     <div className="flex-1 overflow-auto p-6">
-      <h2 className="text-2xl font-semibold mb-2">Backups</h2>
+      <h2 className="text-2xl font-semibold mb-2">Workspace Backups</h2>
       <p className="text-sm text-zinc-500 mb-6 max-w-3xl">
         Back up everything under your workspace home, except{" "}
         <code className="text-zinc-400">node_modules</code>,{" "}
