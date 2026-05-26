@@ -209,6 +209,9 @@ export function upsertEnvVars(composeDir: string, vars: Record<string, string>):
     // Real installs always have .env — this is defensive.
   }
   for (const [k, v] of Object.entries(vars)) {
+    if (/[\r\n]/.test(v)) {
+      throw new Error(`invalid env value for ${k}: must not contain newlines`);
+    }
     const re = new RegExp(`^${k}=.*$`, "m");
     if (re.test(text)) {
       text = text.replace(re, `${k}=${v}`);

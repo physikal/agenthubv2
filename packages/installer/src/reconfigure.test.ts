@@ -65,4 +65,17 @@ describe("upsertEnvVars", () => {
       "COMPOSE_FILE=docker-compose.yml:traefik.override.yml",
     );
   });
+
+  it("rejects env values containing newlines", () => {
+    writeFileSync(join(tmp, ".env"), "EXISTING=1\n");
+    expect(() =>
+      upsertEnvVars(tmp, { CF_DNS_API_TOKEN: "x\nWORKSPACE_IMAGE=evil:latest" }),
+    ).toThrow(/newline|invalid/i);
+  });
+
+  it("writes a normal value unchanged", () => {
+    writeFileSync(join(tmp, ".env"), "EXISTING=1\n");
+    upsertEnvVars(tmp, { FOO: "bar" });
+    expect(readFileSync(join(tmp, ".env"), "utf8")).toContain("FOO=bar");
+  });
 });
