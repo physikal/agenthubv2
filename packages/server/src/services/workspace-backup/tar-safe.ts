@@ -21,7 +21,10 @@ export function assertSafeWorkspaceTarListing(listing: string): void {
     const arrowIdx = line.indexOf(" -> ");
     const left = arrowIdx >= 0 ? line.slice(0, arrowIdx) : line;
     const target = arrowIdx >= 0 ? line.slice(arrowIdx + 4).trim() : "";
-    const name = (left.split(/\s+/).pop() ?? "").replace(/^\.\//, "");
+    // Name is everything after the "HH:MM" time field — handles paths with
+    // spaces. (`tar -tv` always renders a HH:MM time for recent entries.)
+    const timeMatch = /\d{1,2}:\d{2}(?::\d{2})?\s+(.+)$/.exec(left);
+    const name = (timeMatch?.[1] ?? left.split(/\s+/).pop() ?? "").replace(/^\.\//, "");
 
     if (name.startsWith("/") || escapesRoot(name)) {
       throw new Error(`unsafe workspace tar entry path: ${name}`);

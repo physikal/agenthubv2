@@ -212,6 +212,9 @@ export function upsertEnvVars(composeDir: string, vars: Record<string, string>):
     if (/[\r\n]/.test(v)) {
       throw new Error(`invalid env value for ${k}: must not contain newlines`);
     }
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) {
+      throw new Error(`invalid env key: ${k}`);
+    }
     const re = new RegExp(`^${k}=.*$`, "m");
     if (re.test(text)) {
       text = text.replace(re, `${k}=${v}`);

@@ -35,4 +35,12 @@ describe("assertSafeWorkspaceTarListing", () => {
       assertSafeWorkspaceTarListing(sym("./a/b", "../../../../etc/passwd")),
     ).toThrow(/unsafe/i);
   });
+
+  it("rejects a parent-escaping path that contains spaces", () => {
+    expect(() => assertSafeWorkspaceTarListing(reg("../../etc/evil payload"))).toThrow(/unsafe/i);
+  });
+
+  it("accepts a legitimate filename containing spaces", () => {
+    expect(() => assertSafeWorkspaceTarListing(reg("My Project/main.ts"))).not.toThrow();
+  });
 });

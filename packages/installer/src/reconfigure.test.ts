@@ -78,4 +78,10 @@ describe("upsertEnvVars", () => {
     upsertEnvVars(tmp, { FOO: "bar" });
     expect(readFileSync(join(tmp, ".env"), "utf8")).toContain("FOO=bar");
   });
+
+  it("rejects an env key with regex metacharacters", () => {
+    const dir = mkdtempSync(join(tmpdir(), "env-"));
+    writeFileSync(join(dir, ".env"), "EXISTING=1\n");
+    expect(() => upsertEnvVars(dir, { "BAD.KEY": "x" })).toThrow(/invalid env key/i);
+  });
 });
