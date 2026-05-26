@@ -946,8 +946,9 @@ export async function destroyDeployment(
           userId: deployment.userId,
           domain: deployment.domain,
         });
-      } catch {
-        // Best-effort — mark destroyed regardless so the user isn't stuck
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] dokploy destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -977,8 +978,9 @@ export async function destroyDeployment(
           JSON.parse(infra.config) as Record<string, unknown>,
         );
         await doAppsDestroy(resolved, deployment.containerId);
-      } catch {
-        // Best-effort — mark destroyed regardless.
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] digitalocean-apps destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -992,8 +994,9 @@ export async function destroyDeployment(
     if (deployment.containerId) {
       try {
         await ghPagesDestroy(deployment.userId, deployment.containerId);
-      } catch {
-        // Best-effort.
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] github-pages destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -1012,8 +1015,9 @@ export async function destroyDeployment(
         infra.hostingNodeIp,
         `cd ${quotedDir} && docker compose down -v 2>/dev/null; rm -rf ${quotedDir}`,
       );
-    } catch {
-      // Best effort cleanup
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "unknown";
+      console.warn(`[deploy] compose-down/cleanup failed for ${deployId}: ${msg}`);
     }
 
     // Remove DNS record via Cloudflare config
@@ -1040,8 +1044,9 @@ export async function destroyDeployment(
           if (cf.apiToken && cf.zoneId) {
             await deleteCloudflareDns(cf.apiToken, cf.zoneId, deployment.domain);
           }
-        } catch {
-          // Best effort
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "unknown";
+          console.warn(`[deploy] DNS teardown failed for ${deployId}: ${msg}`);
         }
       }
     }
