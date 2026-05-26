@@ -171,6 +171,7 @@ app.use("/api/*", async (c, next) => {
 });
 app.use("/api/*", async (c, next) => {
   if (c.req.path.startsWith("/api/agent/")) return next();
+  if (c.req.path === "/api/integrations/github/webhook") return next();
   return (requirePasswordChanged as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
 });
 app.route("/api/sessions", sessionsRoutes(sessionManager));
