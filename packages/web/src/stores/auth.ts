@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { csrfToken } from "../lib/api.js";
+import { csrfToken } from "@/lib/api.js";
 
 export interface AuthUser {
   id: string;

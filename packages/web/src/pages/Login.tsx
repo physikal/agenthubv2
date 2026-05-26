@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuthStore } from "../stores/auth.ts";
+import { useAuthStore } from "@/stores/auth.ts";
 
 export function Login() {
   const [username, setUsername] = useState("");

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../../lib/api.ts";
+import { api } from "@/lib/api.ts";
 
 /**
  * UI for managing per-user "workspace secrets" — env vars AgentHub injects

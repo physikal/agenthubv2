@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api.ts";
-import { useAuthStore } from "../stores/auth.ts";
-import { WorkspaceSecretsCard } from "../components/secrets/WorkspaceSecretsCard.tsx";
+import { api } from "@/lib/api.ts";
+import { useAuthStore } from "@/stores/auth.ts";
+import { WorkspaceSecretsCard } from "@/components/secrets/WorkspaceSecretsCard.tsx";
 
 interface RevealedCreds {
   email: string;

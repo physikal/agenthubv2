@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { api } from "../../lib/api.js";
+import { api } from "@/lib/api.js";
 
 interface B2Config {
   keyId: string;

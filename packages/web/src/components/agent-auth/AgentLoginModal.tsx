@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { csrfToken } from "../../lib/api.js";
+import { csrfToken } from "@/lib/api.js";
 
 interface Props {
   toolId: string;

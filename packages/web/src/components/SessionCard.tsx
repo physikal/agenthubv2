@@ -1,4 +1,4 @@
-import type { Session } from "../stores/sessions.ts";
+import type { Session } from "@/stores/sessions.ts";
 
 interface SessionCardProps {
   session: Session;

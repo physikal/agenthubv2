@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { api } from "../lib/api.ts";
+import { api } from "@/lib/api.ts";
 
 interface AdminUser {
   id: string;

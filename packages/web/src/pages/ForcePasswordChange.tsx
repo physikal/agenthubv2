@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { api } from "../lib/api.ts";
-import { useAuthStore } from "../stores/auth.ts";
+import { api } from "@/lib/api.ts";
+import { useAuthStore } from "@/stores/auth.ts";
 
 /**
  * Full-screen gate shown when the logged-in user still has the seeded/default

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../../lib/api.js";
+import { api } from "@/lib/api.js";
 
 type SourceKind = "history" | "b2-timestamp";
 

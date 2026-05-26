@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../lib/api.ts";
+import { api } from "@/lib/api.ts";
 
 type CatalogState =
   | "not-installed"

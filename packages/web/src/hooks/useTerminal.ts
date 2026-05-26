@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 // eslint-disable-next-line import/no-unassigned-import -- CSS side-effect import, loaded by Vite's CSS pipeline
 import "@xterm/xterm/css/xterm.css";
-import { csrfToken } from "../lib/api.js";
+import { csrfToken } from "@/lib/api.js";
 
 interface UseTerminalOptions {
   sessionId: string;

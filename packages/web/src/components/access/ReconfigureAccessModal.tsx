@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { streamAccessReconfigure, type AccessReconfigureRequest } from "../../lib/api.js";
+import { streamAccessReconfigure, type AccessReconfigureRequest } from "@/lib/api.js";
 
 type Step =
   | "access-mode"

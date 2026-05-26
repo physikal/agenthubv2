@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { useAuthStore } from "../stores/auth.ts";
+import { useAuthStore } from "@/stores/auth.ts";
 
 interface NavItem {
   readonly to: string;

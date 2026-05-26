@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { api } from "../lib/api.ts";
-import { useAuthStore } from "../stores/auth.ts";
-import { AccessCard } from "../components/access/AccessCard.js";
+import { api } from "@/lib/api.ts";
+import { useAuthStore } from "@/stores/auth.ts";
+import { AccessCard } from "@/components/access/AccessCard.js";
 
 export function Settings() {
   const { user } = useAuthStore();

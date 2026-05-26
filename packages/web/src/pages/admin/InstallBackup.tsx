@@ -1,7 +1,7 @@
-import { BackupCard } from "../../components/install-backup/BackupCard.js";
-import { B2ConfigCard } from "../../components/install-backup/B2ConfigCard.js";
-import { HistoryTable } from "../../components/install-backup/HistoryTable.js";
-import { RestoreCard } from "../../components/install-backup/RestoreCard.js";
+import { BackupCard } from "@/components/install-backup/BackupCard.js";
+import { B2ConfigCard } from "@/components/install-backup/B2ConfigCard.js";
+import { HistoryTable } from "@/components/install-backup/HistoryTable.js";
+import { RestoreCard } from "@/components/install-backup/RestoreCard.js";
 
 export function InstallBackupPage() {
   return (

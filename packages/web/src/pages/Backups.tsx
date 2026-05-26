@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { api } from "../lib/api.ts";
-import { streamRun } from "../lib/sse.ts";
-import type { WorkspaceRun } from "../components/workspace-backup/HistoryTable.tsx";
+import { api } from "@/lib/api.ts";
+import { streamRun } from "@/lib/sse.ts";
+import type { WorkspaceRun } from "@/components/workspace-backup/HistoryTable.tsx";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";

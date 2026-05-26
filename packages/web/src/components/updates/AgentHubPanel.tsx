@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../../lib/api.ts";
+import { api } from "@/lib/api.ts";
 import {
   PHASE_RANK,
   UpdateProgressModal,
   type UpdatePhase,
-} from "../UpdateProgressModal.tsx";
+} from "@/components/UpdateProgressModal.tsx";
 
 interface VersionInfo {
   current: { sha: string; date: string; subject: string };
