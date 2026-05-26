@@ -58,6 +58,7 @@ export function workspaceEnvRoutes(): Hono<{ Variables: { user: AuthUser } }> {
   app.delete("/:name", async (c: Context<{ Variables: { user: AuthUser } }>) => {
     const user = c.get("user");
     const name = c.req.param("name");
+    if (!name) return c.json({ error: "name required" }, 400);
     // Surface bad names as 400 before touching the store. Defensive — the
     // service-level validateName also rejects, but a 400 here is clearer
     // than letting it bubble as a 500.
