@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.0.4",
-    "@infisical/sdk": "3.0.4",
+    "@infisical/sdk": "5.0.2",
     "@octokit/auth-app": "8.2.0",
     "@octokit/rest": "22.0.1",
     "bcryptjs": "^3.0.3",
