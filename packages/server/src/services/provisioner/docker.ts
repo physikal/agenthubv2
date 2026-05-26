@@ -1,5 +1,6 @@
 import Docker from "dockerode";
 import { existsSync } from "node:fs";
+import { hostname } from "node:os";
 import type {
   ProvisionerDriver,
   WorkspaceCreateRequest,
@@ -30,10 +31,14 @@ function assertNoHostSocket(): void {
 export interface DockerDriverOptions {
   /** Rootless daemon URI, e.g. tcp://127.0.0.1:2375 or unix:///run/user/1000/docker.sock. */
   dockerHost?: string;
-  /** Name of the Docker network workspaces attach to. Created if missing. */
+  /** Legacy fallback network name (only read in status() for old workspaces). */
   network?: string;
   /** Hostname prefix for workspaces (for readability in `docker ps`). */
   namePrefix?: string;
+  /** Host label stamped on every WorkspaceRef. Defaults from dockerHost or "local". */
+  host?: string;
+  /** Injected dockerode client (tests). When set, the real client is not built. */
+  docker?: Docker;
 }
 
 export class DockerDriver implements ProvisionerDriver {
@@ -42,11 +47,16 @@ export class DockerDriver implements ProvisionerDriver {
   private readonly network: string;
   private readonly namePrefix: string;
   private readonly host: string;
+  /** Per-session networks the server has already joined (in-process cache). */
+  private readonly connectedNets = new Set<string>();
 
   constructor(opts: DockerDriverOptions = {}) {
     assertNoHostSocket();
     const dockerHost = opts.dockerHost ?? process.env["DOCKER_HOST"];
-    if (dockerHost) {
+    if (opts.docker) {
+      this.docker = opts.docker;
+      this.host = opts.host ?? dockerHost ?? "local";
+    } else if (dockerHost) {
       const url = new URL(dockerHost);
       if (url.protocol === "tcp:") {
         this.docker = new Docker({
@@ -58,32 +68,79 @@ export class DockerDriver implements ProvisionerDriver {
       } else {
         throw new Error(`Unsupported DOCKER_HOST protocol: ${url.protocol}`);
       }
-      this.host = dockerHost;
+      this.host = opts.host ?? dockerHost;
     } else {
       // Fallback to dockerode's default (this will try to use the socket; the
       // assertNoHostSocket guard above ensures we don't do this on accident
       // when AgentHub itself runs in a container).
       this.docker = new Docker();
-      this.host = "local";
+      this.host = opts.host ?? "local";
     }
     this.network = opts.network ?? "agenthub";
     this.namePrefix = opts.namePrefix ?? "agenthub-ws";
   }
 
-  async ensureNetwork(): Promise<void> {
-    const nets = await this.docker.listNetworks({
-      filters: { name: [this.network] },
-    });
-    if (nets.some((n) => n.Name === this.network)) return;
-    await this.docker.createNetwork({ Name: this.network, Driver: "bridge" });
+  /** Deterministic per-session network name derived from the workspaceId. */
+  private wsNetName(id: string): string {
+    return `agenthub-ws-net-${id}`;
+  }
+
+  /**
+   * DNS alias the server must answer to on the per-session network. Derived
+   * from AGENTHUB_PORTAL_URL so the agent's `http://agenthub-server:3000`
+   * resolves once the workspace is off the shared bridge.
+   */
+  private serverAlias(): string {
+    const u = process.env["AGENTHUB_PORTAL_URL"];
+    try {
+      return u ? new URL(u).hostname : "agenthub-server";
+    } catch {
+      return "agenthub-server";
+    }
+  }
+
+  /**
+   * Join the AgentHub server container to a per-session network under the
+   * `agenthub-server` alias so the workspace agent can reach it. Idempotent and
+   * re-appliable after a `--force-recreate` drops manual connections.
+   */
+  private async ensureServerOnNet(netName: string): Promise<void> {
+    if (this.connectedNets.has(netName)) return;
+    try {
+      await this.docker.getNetwork(netName).connect({
+        Container: hostname(),
+        EndpointConfig: { Aliases: [this.serverAlias()] },
+      });
+      this.connectedNets.add(netName);
+    } catch (err) {
+      // Already a member of the network — treat as connected.
+      if (hasStatusCode(err, 403) || hasStatusCode(err, 409)) {
+        this.connectedNets.add(netName);
+        return;
+      }
+      // Network is gone — nothing to join.
+      if (isNotFound(err)) return;
+      throw err;
+    }
+  }
+
+  /** Create the per-session bridge network. No-op if it already exists. */
+  private async createSessionNet(id: string): Promise<string> {
+    const name = this.wsNetName(id);
+    try {
+      await this.docker.createNetwork({ Name: name, Driver: "bridge" });
+    } catch (err) {
+      if (!hasStatusCode(err, 409)) throw err;
+    }
+    return name;
   }
 
   async create(req: WorkspaceCreateRequest): Promise<WorkspaceRef> {
-    await this.ensureNetwork();
-
     await this.ensureVolume(req.volumeName, req.userId);
 
     await this.ensureImage(req.image);
+
+    const netName = await this.createSessionNet(req.workspaceId);
 
     const name = `${this.namePrefix}-${req.workspaceId}`;
     const envEntries = Object.entries(req.env).map(
@@ -104,7 +161,7 @@ export class DockerDriver implements ProvisionerDriver {
         [`${TTYD_PORT}/tcp`]: {},
       },
       HostConfig: {
-        NetworkMode: this.network,
+        NetworkMode: netName,
         Binds: [`${req.volumeName}:/home/coder`],
         RestartPolicy: { Name: "unless-stopped" },
         // No --privileged. No socket mount. Rootless friendly.
@@ -112,6 +169,8 @@ export class DockerDriver implements ProvisionerDriver {
     });
 
     await container.start();
+
+    await this.ensureServerOnNet(netName);
 
     return {
       workspaceId: req.workspaceId,
@@ -201,14 +260,41 @@ export class DockerDriver implements ProvisionerDriver {
     } catch (err) {
       if (!isNotFound(err)) throw err;
     }
+
+    // Best-effort teardown of the per-session network. Never let cleanup
+    // failures escape destroy().
+    const net = this.wsNetName(ref.workspaceId);
+    this.connectedNets.delete(net);
+    try {
+      await this.docker
+        .getNetwork(net)
+        .disconnect({ Container: hostname(), Force: true });
+    } catch {
+      // server may already be detached, or the network is gone
+    }
+    try {
+      await this.docker.getNetwork(net).remove();
+    } catch {
+      // network not found or still in use — leave it
+    }
   }
 
   async status(ref: WorkspaceRef): Promise<WorkspaceStatus> {
+    const wsNet = this.wsNetName(ref.workspaceId);
+    // Re-apply the server connection on the reconnect path (a --force-recreate
+    // of the server drops manual network joins). Never crash status() on it.
+    try {
+      await this.ensureServerOnNet(wsNet);
+    } catch {
+      // ignore — status must report container state regardless
+    }
     try {
       const info = await this.docker.getContainer(ref.providerId).inspect();
       const running = info.State.Running;
       const ip =
-        info.NetworkSettings.Networks[this.network]?.IPAddress || null;
+        info.NetworkSettings.Networks[wsNet]?.IPAddress ||
+        info.NetworkSettings.Networks[this.network]?.IPAddress ||
+        null;
       return {
         workspaceId: ref.workspaceId,
         state: running ? "running" : "stopped",
