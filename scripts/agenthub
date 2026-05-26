@@ -811,9 +811,10 @@ EOF
 # the `agenthub` network, and the four named volumes) comes down via
 # `compose down`; the per-session workspace artifacts the docker
 # provisioner creates at runtime (`agenthub-ws-*` containers,
-# `agenthub-home-*` volumes) are NOT compose-managed, so they're removed
-# explicitly. The locally-built `agenthubv2-*:local` images, the CLI on
-# PATH, /etc/agenthub, and the git checkout are removed last.
+# `agenthub-home-*` volumes, `agenthub-ws-net-*` networks) are NOT
+# compose-managed, so they're removed explicitly. The locally-built
+# `agenthubv2-*:local` images, the CLI on PATH, /etc/agenthub, and the
+# git checkout are removed last.
 #
 #   --keep-data    keep all volumes (DB, Infisical secrets, certs, homes)
 #   --keep-images  leave the agenthubv2-*:local images in place
@@ -840,16 +841,19 @@ cmd_uninstall() {
   # Runtime workspace artifacts (created by the docker provisioner, not by
   # compose). Enumerated up front so the plan can report counts and so a
   # second pass isn't needed after `compose down`.
-  local ws_containers ws_volumes ws_ct_count ws_vol_count
+  local ws_containers ws_volumes ws_ct_count ws_vol_count ws_nets ws_net_count
   ws_containers="$($SUDO docker ps -aq --filter 'name=agenthub-ws-' 2>/dev/null || true)"
   ws_volumes="$($SUDO docker volume ls -q --filter 'name=agenthub-home-' 2>/dev/null || true)"
+  ws_nets="$($SUDO docker network ls -q --filter 'name=agenthub-ws-net-' 2>/dev/null || true)"
   ws_ct_count="$(printf '%s' "$ws_containers" | grep -c . || true)"
   ws_vol_count="$(printf '%s' "$ws_volumes" | grep -c . || true)"
+  ws_net_count="$(printf '%s' "$ws_nets" | grep -c . || true)"
 
   printf '%sAgentHub uninstall — plan%s\n' "$c_bold" "$c_reset"
   printf '  compose stack : down %s--remove-orphans (traefik, infisical x3, agenthub-server)\n' \
     "$([[ $keep_data -eq 0 ]] && printf -- '-v ')"
   printf '  workspaces    : remove %s container(s)\n' "$ws_ct_count"
+  printf '  ws networks   : remove %s per-session network(s)\n' "$ws_net_count"
   if [[ $keep_data -eq 1 ]]; then
     printf '  data volumes  : %sKEPT%s (SQLite DB, Infisical Postgres, certs, %s workspace home volume(s))\n' \
       "$c_yel" "$c_reset" "$ws_vol_count"
@@ -879,8 +883,9 @@ cmd_uninstall() {
     [[ "$reply" == "uninstall" ]] || die "aborted (you typed '${reply}')"
   fi
 
-  # 1. Workspace containers first — they hold endpoints on the `agenthub`
-  #    network, so `compose down` can't remove the network until they're gone.
+  # 1. Workspace containers first — they hold endpoints on their per-session
+  #    `agenthub-ws-net-*` networks and the shared `agenthub` network, so
+  #    `compose down` and network removal can't proceed until they're gone.
   if [[ -n "$ws_containers" ]]; then
     msg "removing $ws_ct_count workspace container(s)"
     # shellcheck disable=SC2086
@@ -907,6 +912,14 @@ cmd_uninstall() {
   # 4. The named bridge network, in case an orphan endpoint kept it alive
   #    past `compose down`. Named `agenthub` in the compose file.
   $SUDO docker network rm agenthub >/dev/null 2>&1 || true
+
+  # Per-session workspace bridge networks (one per session, created by the
+  # docker provisioner — not compose-managed). Their containers are already
+  # gone (step 1), so the networks are empty and removable.
+  if [[ -n "$ws_nets" ]]; then
+    # shellcheck disable=SC2086
+    $SUDO docker network rm $ws_nets >/dev/null 2>&1 || true
+  fi
 
   # 5. Locally-built images. Registry-pinned installs won't have :local
   #    tags — that's fine, rmi just no-ops. Shared base images
