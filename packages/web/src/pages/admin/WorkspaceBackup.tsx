@@ -11,9 +11,9 @@ export function WorkspaceBackupPage() {
   return (
     <div className="flex-1 overflow-auto p-6">
       <div className="mb-6">
-        <h2 className="text-2xl font-semibold">Workspace Backup</h2>
+        <h2 className="text-2xl font-semibold">Workspace Backups</h2>
         <p className="text-sm text-zinc-500 mt-1">
-          Back up and restore per-user workspace volumes — the contents of /home/coder.
+          Back up and restore any user&apos;s workspace volume — the contents of /home/coder.
         </p>
       </div>
       <div className="space-y-6">

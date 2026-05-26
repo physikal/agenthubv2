@@ -14,7 +14,7 @@ interface NavItem {
 const links: readonly NavItem[] = [
   { to: "/", label: "My Sessions", icon: "●" },
   { to: "/deployments", label: "Deployments", icon: "●" },
-  { to: "/backups", label: "Backups", icon: "●" },
+  { to: "/backups", label: "Workspace Backups", icon: "●" },
   { to: "/integrations", label: "Integrations", icon: "●" },
   { to: "/packages", label: "Packages", icon: "●" },
   { to: "/docs/", label: "Docs", icon: "●", external: true },
@@ -24,8 +24,7 @@ const links: readonly NavItem[] = [
 
 const adminLinks: readonly NavItem[] = [
   { to: "/admin/users", label: "Users", icon: "●" },
-  { to: "/admin/install-backup", label: "Install Backup", icon: "●" },
-  { to: "/admin/workspace-backup", label: "Workspace Backup", icon: "●" },
+  { to: "/admin/install-backup", label: "Platform Backup", icon: "●" },
   { to: "/admin/updates", label: "Updates", icon: "●" },
   { to: "/admin/agent-auth", label: "Agent CLI Audit", icon: "●" },
 ];
