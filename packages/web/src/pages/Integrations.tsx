@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { api } from "../lib/api.ts";
+import { api, csrfToken } from "../lib/api.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useAgentStatus } from "../components/agent-auth/useAgentStatus.js";
 import { AgentCard } from "../components/agent-auth/AgentCard.js";
@@ -780,6 +780,7 @@ export function Integrations() {
     await fetch(`/api/integrations/agents/${id}/disconnect`, {
       method: "POST",
       credentials: "include",
+      headers: { "X-CSRF-Token": csrfToken() },
     });
     await refreshAgents();
   };

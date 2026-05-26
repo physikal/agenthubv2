@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { csrfToken } from "../../lib/api.js";
 
 interface Props {
   toolId: string;
@@ -50,7 +51,7 @@ export function AgentLoginModal({ toolId, displayName, onClose }: Props) {
       await fetch(`/api/integrations/agents/${toolId}/input`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
         body: JSON.stringify({ text }),
       });
       setPasteValue("");
@@ -216,6 +217,7 @@ async function runConnect(
     const r = await fetch(`/api/integrations/agents/${toolId}/connect`, {
       method: "POST",
       credentials: "include",
+      headers: { "X-CSRF-Token": csrfToken() },
       signal,
     });
     if (!r.body) {

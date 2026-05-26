@@ -1,6 +1,6 @@
 // ---- CSRF helper ---------------------------------------------------------
 
-function csrfToken(): string {
+export function csrfToken(): string {
   const m = /(?:^|;\s*)csrf_token=([^;]+)/.exec(document.cookie);
   return m?.[1] ? decodeURIComponent(m[1]) : "";
 }

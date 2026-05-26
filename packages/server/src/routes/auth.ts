@@ -137,6 +137,7 @@ export function authRoutes() {
     }
 
     deleteCookie(c, "session_token", { path: "/" });
+    deleteCookie(c, "csrf_token", { path: "/" });
     return c.json({ ok: true });
   });
 

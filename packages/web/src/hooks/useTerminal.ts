@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
+import { csrfToken } from "../lib/api.js";
 
 interface UseTerminalOptions {
   sessionId: string;
@@ -206,7 +207,7 @@ export function useTerminal(options: UseTerminalOptions) {
           }
           fetch(`/api/sessions/${options.sessionId}/upload`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
             credentials: "include",
             body: JSON.stringify({ name, data: base64 }),
           })

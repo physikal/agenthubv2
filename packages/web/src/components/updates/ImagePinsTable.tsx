@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../lib/api.ts";
+import { api, csrfToken } from "../../lib/api.ts";
 import { ImageRowConfirmModal } from "./ImageRowConfirmModal.tsx";
 
 type ImageKey = "traefik" | "postgres" | "redis" | "infisical";
@@ -75,7 +75,7 @@ export function ImagePinsTable(): JSX.Element {
     setProgressImage(pending.image);
     const res = await fetch("/api/admin/updates/image", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "X-CSRF-Token": csrfToken() },
       credentials: "include",
       body: JSON.stringify(body),
     });
