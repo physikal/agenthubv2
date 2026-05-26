@@ -1,5 +1,6 @@
-import { watch, readFile, mkdir } from "node:fs/promises";
+import { watch, readFile } from "node:fs/promises";
 import { dirname, basename } from "node:path";
+import { ensureCoderDir } from "./fs-perms.js";
 import type { AuthOutbound } from "./protocol.js";
 
 export interface WatcherDeps {
@@ -39,7 +40,8 @@ export class CredentialWatcher {
       try {
         const dir = dirname(path);
         const file = basename(path);
-        await mkdir(dir, { recursive: true });
+        // Created by the root agent — chown to coder so the CLI can write here.
+        await ensureCoderDir(dir);
         const watcher = watch(dir, { signal: ctrl.signal });
         for await (const ev of watcher) {
           if (ev.filename !== file) continue;
