@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Text } from "ink";
-import type { TaskState } from "../lib/engine/task-store.js";
+import type { TaskState } from "@/lib/engine/task-store.js";
 import { StepList } from "./StepList.js";
 
 export const BuildPanel: React.FC<{ tasks: TaskState[] }> = ({ tasks }) => {

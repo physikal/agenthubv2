@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
-import { TaskStore, type TaskState } from "../lib/engine/task-store.js";
-import type { InstallLog } from "../lib/engine/log-file.js";
+import { TaskStore, type TaskState } from "@/lib/engine/task-store.js";
+import type { InstallLog } from "@/lib/engine/log-file.js";
 import {
   runBringup,
   type InstallArtifacts,
   type ImageBuildSpec,
-} from "../lib/engine/install-engine.js";
+} from "@/lib/engine/install-engine.js";
 import { StepList } from "./StepList.js";
 
 const BRINGUP: { id: string; label: string }[] = [
@@ -54,7 +54,7 @@ function failureTail(err: unknown, log: InstallLog): string {
   return `${head}\n\nFull log: ${log.path}`;
 }
 
-import type { InstallConfig } from "../lib/config.js";
+import type { InstallConfig } from "@/lib/config.js";
 
 export const RunStep: React.FC<{
   cfg: InstallConfig;
