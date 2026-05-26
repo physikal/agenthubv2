@@ -1,13 +1,13 @@
 import { randomUUID } from "crypto";
 import { execSync } from "child_process";
-import { db } from "../../db/index.js";
-import { installBackupConfig, installBackupRuns } from "../../db/schema.js";
+import { db } from "@/db/index.js";
+import { installBackupConfig, installBackupRuns } from "@/db/schema.js";
 import { eq } from "drizzle-orm";
 import { createBundle } from "./bundler.js";
 import { b2Push } from "./b2-client.js";
 import { pruneLocal, pruneB2 } from "./retention.js";
 import type { B2Config, BackupRunSummary } from "./types.js";
-import { getSecretStore } from "../secrets/index.js";
+import { getSecretStore } from "@/services/secrets/index.js";
 
 const BACKUPS_DIR = "/data/install-backups";
 const SYSTEM_SECRET_PATH = "/system/install-backup";

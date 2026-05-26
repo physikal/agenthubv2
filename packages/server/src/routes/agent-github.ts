@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Hono } from "hono";
-import type { AgentSessionContext, AuthUser } from "../middleware/auth.js";
-import { createRepoIfMissing, loadGitHubCreds } from "../services/providers/github.js";
-import { mintTokenForUserWithExpiry } from "../services/providers/github-app.js";
+import type { AgentSessionContext, AuthUser } from "@/middleware/auth.js";
+import { createRepoIfMissing, loadGitHubCreds } from "@/services/providers/github.js";
+import { mintTokenForUserWithExpiry } from "@/services/providers/github-app.js";
 
 const execFileAsync = promisify(execFile);
 

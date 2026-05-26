@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import type { AuthUser } from "../middleware/auth.js";
-import { db } from "../db/index.js";
-import { listAudit } from "../services/agent-auth/audit.js";
-import { AGENT_TOOLS } from "../services/agent-auth/registry.js";
+import type { AuthUser } from "@/middleware/auth.js";
+import { db } from "@/db/index.js";
+import { listAudit } from "@/services/agent-auth/audit.js";
+import { AGENT_TOOLS } from "@/services/agent-auth/registry.js";
 
 export function adminAgentAuthRoutes() {
   const app = new Hono<{ Variables: { user: AuthUser } }>();

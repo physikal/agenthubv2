@@ -1,4 +1,4 @@
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import { CATALOG, CATALOG_KEYS } from "./catalog.js";
 import { EnvOverrides } from "./env-overrides.js";
 import {

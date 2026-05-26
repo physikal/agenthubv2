@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import {
   localDockerDeploy,
   localDockerDestroy,

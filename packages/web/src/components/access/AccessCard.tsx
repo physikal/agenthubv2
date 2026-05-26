@@ -4,7 +4,7 @@ import {
   accessTest,
   csrfToken,
   type TlsHealthResponse,
-} from "../../lib/api.js";
+} from "@/lib/api.js";
 import { ReconfigureAccessModal } from "./ReconfigureAccessModal.js";
 
 function statusIcon(tls: TlsHealthResponse): "ok" | "warn" | "error" {

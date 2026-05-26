@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { load as yamlLoad } from "js-yaml";
-import { db, schema } from "../../db/index.js";
-import type { InfrastructureConfig } from "../../db/schema.js";
-import { DeployError } from "../deploy-error.js";
-import { resolveInfraConfig } from "../secrets/helpers.js";
-import { parseInfraConfig } from "../infra-config.js";
+import { db, schema } from "@/db/index.js";
+import type { InfrastructureConfig } from "@/db/schema.js";
+import { DeployError } from "@/services/deploy-error.js";
+import { resolveInfraConfig } from "@/services/secrets/helpers.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
 import {
   dokployRequest,
   isLanOnlyHost,
@@ -22,7 +22,7 @@ import {
   domainCoveredByZone,
   lookupZoneName,
   upsertCloudflareDns,
-} from "../dns/cloudflare.js";
+} from "@/services/dns/cloudflare.js";
 
 /**
  * Dokploy-backed deploy path. Mirrors the public API of deployer.ts but

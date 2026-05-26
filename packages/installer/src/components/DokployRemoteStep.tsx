@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Box, Text } from "ink";
 import TextInput from "ink-text-input";
-import type { InstallConfig } from "../lib/config.js";
+import type { InstallConfig } from "@/lib/config.js";
 
 export const DokployRemoteStep: React.FC<{
   cfg: InstallConfig;

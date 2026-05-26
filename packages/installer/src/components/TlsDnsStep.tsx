@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Box, Text } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
-import type { InstallConfig } from "../lib/config.js";
+import type { InstallConfig } from "@/lib/config.js";
 
 export const TlsDnsStep: React.FC<{
   cfg: InstallConfig;
@@ -55,7 +55,7 @@ export const TlsDnsStep: React.FC<{
               };
               void (async () => {
                 const { preflightCloudflare } = await import(
-                  "../lib/tls/preflight.js"
+                  "@/lib/tls/preflight.js"
                 );
                 const pf = await preflightCloudflare(t, cfg.domain);
                 if (!pf.ok) {
@@ -85,7 +85,7 @@ export const TlsDnsStep: React.FC<{
             if (!provider) return;
             void (async () => {
               const { requiredEnvVarsFor } = await import(
-                "../lib/tls/lego-providers.js"
+                "@/lib/tls/lego-providers.js"
               );
               const required = requiredEnvVarsFor(provider);
               if (!required) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSessionStore } from "../stores/sessions.ts";
+import { useSessionStore } from "@/stores/sessions.ts";
 
 interface NewSessionDialogProps {
   open: boolean;

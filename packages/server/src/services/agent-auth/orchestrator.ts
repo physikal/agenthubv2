@@ -1,6 +1,6 @@
 import { getTool } from "./registry.js";
 import { agentCredentialPath, CREDENTIAL_SECRET_NAME } from "./paths.js";
-import type { SecretStore } from "../secrets/index.js";
+import type { SecretStore } from "@/services/secrets/index.js";
 import type { AuditAction } from "./audit.js";
 
 export type OrchestratorPhase =

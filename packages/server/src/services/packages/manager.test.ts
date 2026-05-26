@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { db, schema, initDb } from "../../db/index.js";
-import type { SessionManager } from "../session-manager.js";
+import { db, schema, initDb } from "@/db/index.js";
+import type { SessionManager } from "@/services/session-manager.js";
 import { PackageManager } from "./manager.js";
 
 // recordEssentialResult is the upsert path called when the agent reports an

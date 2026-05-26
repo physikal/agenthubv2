@@ -3,8 +3,8 @@ import { writeFileSync } from "node:fs";
 import { buildImage } from "./docker-build.js";
 import type { InstallLog } from "./log-file.js";
 import type { TaskStore } from "./task-store.js";
-import type { InstallConfig } from "../config.js";
-import { appUrl, renderEnv } from "../config.js";
+import type { InstallConfig } from "@/lib/config.js";
+import { appUrl, renderEnv } from "@/lib/config.js";
 import {
   findComposeDir,
   prepareIdempotentConfig,
@@ -12,9 +12,9 @@ import {
   composePull,
   composeUp,
   recreateService,
-} from "../compose.js";
-import { bootstrapInfisical } from "../infisical-bootstrap.js";
-import { writeTraefikConfigs } from "../../run.js";
+} from "@/lib/compose.js";
+import { bootstrapInfisical } from "@/lib/infisical-bootstrap.js";
+import { writeTraefikConfigs } from "@/run.js";
 
 export interface ImageBuildSpec {
   id: string;

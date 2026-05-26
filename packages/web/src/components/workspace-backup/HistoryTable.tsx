@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { api } from "../../lib/api.ts";
+import { api } from "@/lib/api.ts";
 
 export interface WorkspaceRun {
   id: string;

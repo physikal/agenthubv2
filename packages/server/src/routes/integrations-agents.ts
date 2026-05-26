@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { AuthUser } from "../middleware/auth.js";
-import { db } from "../db/index.js";
-import { Orchestrator, type OrchestratorEvent } from "../services/agent-auth/orchestrator.js";
-import { AGENT_TOOLS } from "../services/agent-auth/registry.js";
-import { writeAudit } from "../services/agent-auth/audit.js";
-import { getSecretStore } from "../services/secrets/index.js";
-import type { SessionManager } from "../services/session-manager.js";
+import type { AuthUser } from "@/middleware/auth.js";
+import { db } from "@/db/index.js";
+import { Orchestrator, type OrchestratorEvent } from "@/services/agent-auth/orchestrator.js";
+import { AGENT_TOOLS } from "@/services/agent-auth/registry.js";
+import { writeAudit } from "@/services/agent-auth/audit.js";
+import { getSecretStore } from "@/services/secrets/index.js";
+import type { SessionManager } from "@/services/session-manager.js";
 
 interface SSEPair {
   event: string;

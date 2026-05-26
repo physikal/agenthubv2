@@ -1,22 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
-import type { AuthUser } from "../middleware/auth.js";
+import { db, schema } from "@/db/index.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import {
   splitSecrets,
   resolveInfraConfig,
   storeInfraSecrets,
   deleteInfraSecrets,
   ALL_SECRET_FIELDS,
-} from "../services/secrets/helpers.js";
+} from "@/services/secrets/helpers.js";
 import {
   getSecretStore,
   SecretStoreNotConfiguredError,
-} from "../services/secrets/index.js";
-import { getHostingProvider } from "../services/providers/index.js";
-import { verifyNonHostingCredentials } from "../services/verify.js";
-import { parseInfraConfig } from "../services/infra-config.js";
+} from "@/services/secrets/index.js";
+import { getHostingProvider } from "@/services/providers/index.js";
+import { verifyNonHostingCredentials } from "@/services/verify.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
 
 /**
  * Phase 2 minimum: manage Cloudflare DNS infra configs. The inner-MCP deploy

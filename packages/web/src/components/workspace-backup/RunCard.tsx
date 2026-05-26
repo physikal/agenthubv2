@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { api } from "../../lib/api.ts";
-import { streamRun } from "../../lib/sse.ts";
+import { api } from "@/lib/api.ts";
+import { streamRun } from "@/lib/sse.ts";
 
 interface AdminUser {
   id: string;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { writeAudit, listAudit } from "./audit.js";
-import * as schema from "../../db/schema.js";
+import * as schema from "@/db/schema.js";
 
 function makeDb() {
   const sqlite = new Database(":memory:");

@@ -1,9 +1,9 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
-import type { SessionManager } from "../services/session-manager.js";
-import { authenticateToken } from "../middleware/auth.js";
-import { isOriginAllowed } from "../middleware/origin.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import { authenticateToken } from "@/middleware/auth.js";
+import { isOriginAllowed } from "@/middleware/origin.js";
 import { terminalBuffers } from "./terminal-buffer.js";
 import { ttydCredential } from "./ttyd-auth.js";
 

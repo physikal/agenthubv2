@@ -1,9 +1,9 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ImagesManager, type ApplyRequest } from "../services/images/manager.js";
-import type { EnvOverrides } from "../services/images/env-overrides.js";
-import type { RunningDigestResolver } from "../services/images/manager.js";
-import { releaseUpdateLock, tryAcquireUpdateLock } from "../services/update-lock.js";
+import { ImagesManager, type ApplyRequest } from "@/services/images/manager.js";
+import type { EnvOverrides } from "@/services/images/env-overrides.js";
+import type { RunningDigestResolver } from "@/services/images/manager.js";
+import { releaseUpdateLock, tryAcquireUpdateLock } from "@/services/update-lock.js";
 
 export interface AdminUpdatesDeps {
   readonly env: EnvOverrides;

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { db, schema, initDb } from "../../db/index.js";
+import { db, schema, initDb } from "@/db/index.js";
 import { VersionPoller } from "./poller.js";
 
 // Server tests run against an in-memory SQLite (test/setup.ts sets

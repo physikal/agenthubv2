@@ -3,7 +3,7 @@ import type {
   ProviderConfigCheck,
   ProvisionResult,
 } from "./types.js";
-import { assertSafeProviderUrl, BlockedOutboundHostError } from "../ssrf-guard.js";
+import { assertSafeProviderUrl, BlockedOutboundHostError } from "@/services/ssrf-guard.js";
 
 /**
  * Dokploy's trpc-openapi handler returns procedures either bare or wrapped

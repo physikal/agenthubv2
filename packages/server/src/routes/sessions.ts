@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import type { Session } from "../db/schema.js";
-import type { SessionManager } from "../services/session-manager.js";
-import type { AuthUser } from "../middleware/auth.js";
+import type { Session } from "@/db/schema.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import type { AuthUser } from "@/middleware/auth.js";
 
 const MAX_NAME_LEN = 100;
 const MAX_REPO_LEN = 2000;

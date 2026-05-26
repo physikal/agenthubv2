@@ -5,10 +5,10 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { compareSync, hashSync } from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
-import type { SessionManager } from "../services/session-manager.js";
-import type { AuthUser } from "../middleware/auth.js";
-import { releaseUpdateLock, tryAcquireUpdateLock } from "../services/update-lock.js";
+import { db, schema } from "@/db/index.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import type { AuthUser } from "@/middleware/auth.js";
+import { releaseUpdateLock, tryAcquireUpdateLock } from "@/services/update-lock.js";
 
 // Repo is mounted at /repo by compose. See docker-compose.yml volumes +
 // installer's renderEnv (which writes AGENTHUB_REPO_DIR).
@@ -601,7 +601,7 @@ export function adminRoutes(sessionManager: SessionManager) {
       };
       try {
         const { runReconfigureContainer } = await import(
-          "../services/tls/reconfigure.js"
+          "@/services/tls/reconfigure.js"
         );
         for await (const line of runReconfigureContainer(
           {
@@ -642,7 +642,7 @@ export function adminRoutes(sessionManager: SessionManager) {
       };
       try {
         const { runReconfigureContainer } = await import(
-          "../services/tls/reconfigure.js"
+          "@/services/tls/reconfigure.js"
         );
         for await (const line of runReconfigureContainer(
           {
@@ -676,7 +676,7 @@ export function adminRoutes(sessionManager: SessionManager) {
         reason: "no domain to test (localhost install or DOMAIN unset)",
       });
     }
-    const { getTlsHealth } = await import("../services/tls/health.js");
+    const { getTlsHealth } = await import("@/services/tls/health.js");
     const result = getTlsHealth(domain, /* force */ true);
     return c.json(result);
   });

@@ -1,4 +1,4 @@
-import { useTerminal } from "../hooks/useTerminal.ts";
+import { useTerminal } from "@/hooks/useTerminal.ts";
 
 interface TerminalProps {
   sessionId: string;

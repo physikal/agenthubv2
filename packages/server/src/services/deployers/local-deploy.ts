@@ -3,12 +3,12 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import type { InfrastructureConfig } from "../../db/schema.js";
-import type { AgentSessionContext } from "../../middleware/auth.js";
-import { DeployError } from "../deploy-error.js";
+import { db, schema } from "@/db/index.js";
+import type { InfrastructureConfig } from "@/db/schema.js";
+import type { AgentSessionContext } from "@/middleware/auth.js";
+import { DeployError } from "@/services/deploy-error.js";
 import { firstPublishedTcpPort, parseComposePs } from "./local-deploy-ports.js";
-import { resolveAgenthubHost } from "../public-host.js";
+import { resolveAgenthubHost } from "@/services/public-host.js";
 import { updateDeployment as updateStatus } from "./db.js";
 
 const execFileAsync = promisify(execFile);

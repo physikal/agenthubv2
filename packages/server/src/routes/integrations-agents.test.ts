@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { integrationsAgentsRoutes } from "./integrations-agents.js";
-import type { SessionManager } from "../services/session-manager.js";
-import type { AuthUser } from "../middleware/auth.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import type { AuthUser } from "@/middleware/auth.js";
 
 // SessionManager is only used inside the orchestrator for connect/disconnect.
 // The GET / handler never invokes session methods, so a stub with throw-on-call

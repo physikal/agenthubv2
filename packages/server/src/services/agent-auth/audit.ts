@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { agentAuthAudit } from "../../db/schema.js";
+import { agentAuthAudit } from "@/db/schema.js";
 
 export type AuditAction = "connect" | "disconnect" | "refresh" | "hydrate" | "capture";
 

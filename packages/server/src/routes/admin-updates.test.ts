@@ -3,10 +3,10 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
-import { db, schema, initDb } from "../db/index.js";
+import { db, schema, initDb } from "@/db/index.js";
 import { adminUpdatesRoutes } from "./admin-updates.js";
-import { releaseUpdateLock, tryAcquireUpdateLock } from "../services/update-lock.js";
-import { EnvOverrides } from "../services/images/env-overrides.js";
+import { releaseUpdateLock, tryAcquireUpdateLock } from "@/services/update-lock.js";
+import { EnvOverrides } from "@/services/images/env-overrides.js";
 
 beforeAll(() => { initDb(); });
 

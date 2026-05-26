@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
-import { api, csrfToken } from "../lib/api.ts";
-import { useAuthStore } from "../stores/auth.ts";
-import { useAgentStatus } from "../components/agent-auth/useAgentStatus.js";
-import { AgentCard } from "../components/agent-auth/AgentCard.js";
-import { AgentLoginModal } from "../components/agent-auth/AgentLoginModal.js";
+import { api, csrfToken } from "@/lib/api.ts";
+import { useAuthStore } from "@/stores/auth.ts";
+import { useAgentStatus } from "@/components/agent-auth/useAgentStatus.js";
+import { AgentCard } from "@/components/agent-auth/AgentCard.js";
+import { AgentLoginModal } from "@/components/agent-auth/AgentLoginModal.js";
 import { ConfigCard } from "./integrations/ConfigCard.tsx";
 import { AddConfigForm } from "./integrations/AddConfigForm.tsx";
 import { GithubAppCard } from "./integrations/GithubAppCard.tsx";

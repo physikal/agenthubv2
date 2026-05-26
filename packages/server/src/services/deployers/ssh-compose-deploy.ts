@@ -3,21 +3,21 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { eq, and } from "drizzle-orm";
 import { load as yamlLoad } from "js-yaml";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import {
   SSH_OPTS,
   assertSafeDeploymentName as assertSafeName,
   assertSafeUserId,
   shQuote,
   sshWriteFile,
-} from "../shell-safety.js";
-import { resolveInfraConfig } from "../secrets/helpers.js";
-import { parseInfraConfig } from "../infra-config.js";
-import { DeployError } from "../deploy-error.js";
+} from "@/services/shell-safety.js";
+import { resolveInfraConfig } from "@/services/secrets/helpers.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
+import { DeployError } from "@/services/deploy-error.js";
 import {
   createCloudflareDns,
   deleteCloudflareDns,
-} from "../dns/cloudflare.js";
+} from "@/services/dns/cloudflare.js";
 import { updateDeployment } from "./db.js";
 import type {
   DeployContext,

@@ -26,7 +26,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/packages/server/node_modules ./packages/server/node_modules
 COPY packages/server/ packages/server/
 COPY tsconfig.base.json ./
-RUN cd packages/server && npx tsc
+# tsc-alias rewrites the `@/` path-alias imports to relative paths in dist so
+# the compiled output resolves under plain `node` at runtime (tsconfig `paths`
+# are a compile-time-only concern). Mirrors `pnpm --filter @agenthub/server build`.
+RUN cd packages/server && npx tsc && npx tsc-alias
 
 FROM base AS build-agent
 COPY --from=deps /app/node_modules ./node_modules

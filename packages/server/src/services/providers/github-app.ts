@@ -32,10 +32,10 @@ import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
 import { and, eq, isNull } from "drizzle-orm";
 
-import { db, schema } from "../../db/index.js";
-import { DeployError } from "../deploy-error.js";
-import { getSecretStore } from "../secrets/index.js";
-import { SecretStoreNotConfiguredError } from "../secrets/types.js";
+import { db, schema } from "@/db/index.js";
+import { DeployError } from "@/services/deploy-error.js";
+import { getSecretStore } from "@/services/secrets/index.js";
+import { SecretStoreNotConfiguredError } from "@/services/secrets/types.js";
 
 export const GITHUB_APP_SECRETS_PATH = "/system/github-app";
 

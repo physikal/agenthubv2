@@ -1,5 +1,5 @@
-import { AgentHubPanel } from "../../components/updates/AgentHubPanel.tsx";
-import { ImagePinsTable } from "../../components/updates/ImagePinsTable.tsx";
+import { AgentHubPanel } from "@/components/updates/AgentHubPanel.tsx";
+import { ImagePinsTable } from "@/components/updates/ImagePinsTable.tsx";
 
 export function UpdatesPage() {
   return (

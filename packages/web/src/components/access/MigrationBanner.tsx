@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { getHealth } from "../../lib/api.js";
+import { getHealth } from "@/lib/api.js";
 import { ReconfigureAccessModal } from "./ReconfigureAccessModal.js";
 
 const DISMISS_KEY = "agenthub:tls-migration-banner-dismissed-v1";

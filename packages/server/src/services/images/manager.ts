@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import { eq } from "drizzle-orm";
 import { CATALOG, CATALOG_KEYS } from "./catalog.js";
 import type { EnvOverrides } from "./env-overrides.js";

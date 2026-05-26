@@ -1,4 +1,4 @@
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import { listCatalog } from "./catalog.js";
 import { checkVersion } from "./version-check.js";
 

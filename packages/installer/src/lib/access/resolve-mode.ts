@@ -1,5 +1,5 @@
 import type { AccessMode, PublicTlsMode } from "./types.js";
-import type { TlsMode } from "../config.js";
+import type { TlsMode } from "@/lib/config.js";
 
 /**
  * Resolve the access mode for an install. Localhost always collapses to `lan`

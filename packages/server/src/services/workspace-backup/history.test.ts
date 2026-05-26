@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { db, schema, initDb } from "../../db/index.js";
+import { db, schema, initDb } from "@/db/index.js";
 import { startWorkspaceRun, finishWorkspaceRun, listWorkspaceRuns } from "./history.js";
 
 const USER = "hist-user-1";

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { streamRun } from "../../lib/sse.ts";
+import { streamRun } from "@/lib/sse.ts";
 import type { WorkspaceRun } from "./HistoryTable.tsx";
 
 type SourceKind = "b2-snapshot" | "local";

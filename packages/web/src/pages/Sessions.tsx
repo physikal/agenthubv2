@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
-import { useSessionStore } from "../stores/sessions.ts";
-import { SessionCard } from "../components/SessionCard.tsx";
-import { TerminalView } from "../components/Terminal.tsx";
-import { NewSessionDialog } from "../components/NewSessionDialog.tsx";
+import { useSessionStore } from "@/stores/sessions.ts";
+import { SessionCard } from "@/components/SessionCard.tsx";
+import { TerminalView } from "@/components/Terminal.tsx";
+import { NewSessionDialog } from "@/components/NewSessionDialog.tsx";
 
 export function Sessions() {
   const {

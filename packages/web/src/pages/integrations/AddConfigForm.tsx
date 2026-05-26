@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../../lib/api.ts";
+import { api } from "@/lib/api.ts";
 import { type Provider } from "./types.ts";
 
 type FieldValues = Record<string, string>;

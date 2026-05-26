@@ -87,7 +87,7 @@ vi.mock("../../db/index.js", () => {
 // imports it — stub to return a sentinel.
 vi.mock("drizzle-orm", () => ({ eq: () => true }));
 
-const { DeployError } = await import("../deploy-error.js");
+const { DeployError } = await import("@/services/deploy-error.js");
 const {
   installUrlFor,
   isGithubAppRegistered,

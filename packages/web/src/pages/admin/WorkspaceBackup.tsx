@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { RunCard } from "../../components/workspace-backup/RunCard.tsx";
-import { HistoryTable } from "../../components/workspace-backup/HistoryTable.tsx";
-import { RestoreCard } from "../../components/workspace-backup/RestoreCard.tsx";
-import type { WorkspaceRun } from "../../components/workspace-backup/HistoryTable.tsx";
+import { RunCard } from "@/components/workspace-backup/RunCard.tsx";
+import { HistoryTable } from "@/components/workspace-backup/HistoryTable.tsx";
+import { RestoreCard } from "@/components/workspace-backup/RestoreCard.tsx";
+import type { WorkspaceRun } from "@/components/workspace-backup/HistoryTable.tsx";
 
 export function WorkspaceBackupPage() {
   const [reloadKey, setReloadKey] = useState(0);

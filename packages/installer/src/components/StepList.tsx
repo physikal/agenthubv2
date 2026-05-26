@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
-import type { TaskState } from "../lib/engine/task-store.js";
+import type { TaskState } from "@/lib/engine/task-store.js";
 import { ProgressBar } from "./ProgressBar.js";
 
 const glyph: Record<TaskState["status"], React.ReactNode> = {

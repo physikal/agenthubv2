@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, csrfToken } from "../../lib/api.ts";
+import { api, csrfToken } from "@/lib/api.ts";
 import { ImageRowConfirmModal } from "./ImageRowConfirmModal.tsx";
 
 type ImageKey = "traefik" | "postgres" | "redis" | "infisical";

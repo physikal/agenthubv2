@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { db, schema, initDb } from "../../db/index.js";
+import { db, schema, initDb } from "@/db/index.js";
 import { ImagesManager, composeFileFlags } from "./manager.js";
 import { EnvOverrides } from "./env-overrides.js";
 

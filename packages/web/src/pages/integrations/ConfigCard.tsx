@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../../lib/api.ts";
+import { api } from "@/lib/api.ts";
 import {
   COMPUTE_PROVIDERS,
   PROVIDER_LABEL,

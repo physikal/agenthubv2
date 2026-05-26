@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { WebSocket } from "ws";
-import { db, schema } from "../db/index.js";
-import type { Session, SessionStatus } from "../db/schema.js";
+import { db, schema } from "@/db/index.js";
+import type { Session, SessionStatus } from "@/db/schema.js";
 import type {
   ProvisionerDriver,
   WorkspaceRef,
@@ -641,7 +641,7 @@ export class SessionManager {
       }
     }
 
-    const { terminalBuffers } = await import("../ws/terminal-buffer.js");
+    const { terminalBuffers } = await import("@/ws/terminal-buffer.js");
     terminalBuffers.free(sessionId);
 
     this.updateSession(sessionId, {

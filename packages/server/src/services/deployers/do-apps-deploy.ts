@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import { DeployError } from "../deploy-error.js";
+import { db, schema } from "@/db/index.js";
+import { DeployError } from "@/services/deploy-error.js";
 import { updateDeployment as updateStatus } from "./db.js";
 
 /**
