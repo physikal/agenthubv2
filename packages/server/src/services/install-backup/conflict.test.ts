@@ -40,20 +40,25 @@ describe("computeConflicts", () => {
     );
   });
 
-  it("flags encryption-key-mismatch ONLY when secrets exist", () => {
-    const noSecrets = computeConflicts({
-      ...baseState,
-      currentEnvEncryptionKey: "AAA",
-      bundleEnvEncryptionKey: "BBB",
+  it("flags encryption-key-mismatch even when secretCount is 0", () => {
+    const report = computeConflicts({
+      userCount: 0,
+      secretCount: 0,
+      activeSessionCount: 0,
+      currentEnvEncryptionKey: "current-key-aaaa",
+      bundleEnvEncryptionKey: "bundle-key-bbbb",
     });
-    expect(noSecrets.conflicts.find((c) => c.kind === "encryption-key-mismatch")).toBeUndefined();
+    expect(report.conflicts.some((c) => c.kind === "encryption-key-mismatch")).toBe(true);
+  });
 
-    const withSecrets = computeConflicts({
-      ...baseState,
-      secretCount: 5,
-      currentEnvEncryptionKey: "AAA",
-      bundleEnvEncryptionKey: "BBB",
+  it("does not flag mismatch when keys match", () => {
+    const report = computeConflicts({
+      userCount: 0,
+      secretCount: 0,
+      activeSessionCount: 0,
+      currentEnvEncryptionKey: "same-key",
+      bundleEnvEncryptionKey: "same-key",
     });
-    expect(withSecrets.conflicts.find((c) => c.kind === "encryption-key-mismatch")).toBeDefined();
+    expect(report.conflicts.some((c) => c.kind === "encryption-key-mismatch")).toBe(false);
   });
 });
