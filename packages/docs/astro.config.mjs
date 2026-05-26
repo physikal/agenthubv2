@@ -37,6 +37,20 @@ export default defineConfig({
           ],
         },
         {
+          label: "Security",
+          items: [
+            { label: "Security & hardening", slug: "security/overview" },
+          ],
+        },
+        {
+          label: "Guides",
+          items: [
+            { label: "Installing dependencies", slug: "guides/dependencies" },
+            { label: "Working with private repos", slug: "guides/private-repos" },
+            { label: "Dev servers & long-lived processes", slug: "guides/background-processes" },
+          ],
+        },
+        {
           label: "Agent CLIs",
           items: [
             { label: "Overview", slug: "clis/overview" },

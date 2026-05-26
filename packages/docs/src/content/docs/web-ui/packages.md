@@ -66,6 +66,8 @@ Removing an essential is allowed, but it'll reinstall on your next session-activ
 
 - Install system packages (use `sudo apt install` in the terminal; those don't persist anyway).
 - Install Python / Node dependencies in your project — use `pip`, `npm`, `pnpm` directly.
+
+For all of those, see [Installing dependencies](/docs/guides/dependencies/) — it covers what persists and how to make a toolchain survive a rebuild.
 - Add remotes to existing CLIs (use each CLI's own config command).
 - Update the bundled stack images (Traefik, Postgres, Redis, Infisical). That's the admin-only [Updates](/docs/web-ui/updates/) page.
 
