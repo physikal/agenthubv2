@@ -25,8 +25,8 @@ export function Admin() {
       if (res.ok) {
         setUsers((await res.json()) as AdminUser[]);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load users");
     }
   }, []);
 
@@ -75,8 +75,8 @@ export function Admin() {
     try {
       await api(`/api/admin/users/${id}`, { method: "DELETE" });
       void fetchUsers();
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete user");
     }
   };
 
@@ -112,6 +112,10 @@ export function Admin() {
           + Create user
         </button>
       </div>
+
+      {error && !showCreate && (
+        <p className="mb-4 text-sm text-red-400">{error}</p>
+      )}
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
         <table className="w-full text-sm">

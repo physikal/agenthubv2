@@ -144,11 +144,11 @@ export class AuthHandler {
   }
 
   private async captureCredentialFiles(tool: string, paths: string[]): Promise<void> {
-    const { readFile, access } = await import("node:fs/promises");
+    const { readFile: fsReadFile, access } = await import("node:fs/promises");
     for (const path of paths) {
       try {
         await access(path);
-        const buf = await readFile(path);
+        const buf = await fsReadFile(path);
         this.deps.send({
           type: "auth.captured",
           tool,
@@ -186,11 +186,11 @@ const CODER_CLAUDE_JSON = "/home/coder/.claude.json";
  * the wizard re-runs in the user's session, which is the pre-fix behavior.
  */
 export async function markClaudeOnboarded(claudeJsonPath: string = CODER_CLAUDE_JSON): Promise<void> {
-  const { mkdir, readFile, writeFile, chown } = await import("node:fs/promises");
+  const { mkdir, readFile: fsReadFile, writeFile, chown } = await import("node:fs/promises");
   const { dirname } = await import("node:path");
   let parsed: Record<string, unknown> = {};
   try {
-    const buf = await readFile(claudeJsonPath, "utf8");
+    const buf = await fsReadFile(claudeJsonPath, "utf8");
     parsed = JSON.parse(buf) as Record<string, unknown>;
   } catch {
     // file missing or unparseable — start from empty object

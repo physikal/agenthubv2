@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { eq, and } from "drizzle-orm";
-import yaml from "js-yaml";
+import { load as yamlLoad } from "js-yaml";
 import { db, schema } from "../db/index.js";
 import {
   SSH_OPTS,
@@ -229,7 +229,7 @@ interface ComposePortObject {
 export function firstPublicTcpPort(composeText: string): number | null {
   let doc: ComposeDoc;
   try {
-    doc = (yaml.load(composeText) ?? {}) as ComposeDoc;
+    doc = (yamlLoad(composeText) ?? {}) as ComposeDoc;
   } catch {
     return null;
   }
@@ -274,7 +274,7 @@ export function firstPublicTcpPort(composeText: string): number | null {
 export function externalEnvFileRefs(composeText: string): string[] {
   let doc: ComposeDoc;
   try {
-    doc = (yaml.load(composeText) ?? {}) as ComposeDoc;
+    doc = (yamlLoad(composeText) ?? {}) as ComposeDoc;
   } catch {
     return [];
   }
@@ -552,7 +552,7 @@ export async function deploy(
         let userCompose: string | null = null;
         if (input.composePath) {
           // Allow subfolder paths like "docker/docker-compose.yml".
-          if (!/^[a-zA-Z0-9._\-\/]+$/.test(input.composePath) || input.composePath.includes("..")) {
+          if (!/^[a-zA-Z0-9._\-/]+$/.test(input.composePath) || input.composePath.includes("..")) {
             throw new DeployError(`Invalid composePath: ${input.composePath}`);
           }
           const check = await sshExec(
@@ -946,8 +946,9 @@ export async function destroyDeployment(
           userId: deployment.userId,
           domain: deployment.domain,
         });
-      } catch {
-        // Best-effort — mark destroyed regardless so the user isn't stuck
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] dokploy destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -977,8 +978,9 @@ export async function destroyDeployment(
           JSON.parse(infra.config) as Record<string, unknown>,
         );
         await doAppsDestroy(resolved, deployment.containerId);
-      } catch {
-        // Best-effort — mark destroyed regardless.
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] digitalocean-apps destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -992,8 +994,9 @@ export async function destroyDeployment(
     if (deployment.containerId) {
       try {
         await ghPagesDestroy(deployment.userId, deployment.containerId);
-      } catch {
-        // Best-effort.
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "unknown";
+        console.warn(`[deploy] github-pages destroy failed for ${deployId}: ${msg}`);
       }
     }
     db.update(schema.deployments)
@@ -1012,8 +1015,9 @@ export async function destroyDeployment(
         infra.hostingNodeIp,
         `cd ${quotedDir} && docker compose down -v 2>/dev/null; rm -rf ${quotedDir}`,
       );
-    } catch {
-      // Best effort cleanup
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "unknown";
+      console.warn(`[deploy] compose-down/cleanup failed for ${deployId}: ${msg}`);
     }
 
     // Remove DNS record via Cloudflare config
@@ -1040,8 +1044,9 @@ export async function destroyDeployment(
           if (cf.apiToken && cf.zoneId) {
             await deleteCloudflareDns(cf.apiToken, cf.zoneId, deployment.domain);
           }
-        } catch {
-          // Best effort
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "unknown";
+          console.warn(`[deploy] DNS teardown failed for ${deployId}: ${msg}`);
         }
       }
     }

@@ -41,7 +41,7 @@ async function cfFetch(path: string, token: string, init: RequestInit = {}): Pro
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     ...(init.body ? { "Content-Type": "application/json" } : {}),
-    ...((init.headers as Record<string, string> | undefined) ?? {}),
+    ...(init.headers as Record<string, string> | undefined),
   };
   return fetch(`${CF_API}${path}`, { ...init, headers });
 }

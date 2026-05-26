@@ -78,7 +78,7 @@ async function probeFrontDoor(
     throw new Error(
       `Install completed and ${probeUrl} is reachable, but cert probe failed: ${
         err instanceof Error ? err.message : "unknown"
-      }. Check 'docker logs agenthub-traefik-1 | grep -iE "acme|tls"' for hints.`,
+      }. Check 'docker logs agenthub-traefik-1 | grep -iE "acme|tls"' for hints.`, { cause: err },
     );
   }
   if (cert.isTraefikDefault) {

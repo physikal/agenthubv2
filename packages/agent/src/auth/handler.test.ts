@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthHandler, markClaudeOnboarded } from "./handler.js";
 import type { AuthOutbound } from "./protocol.js";
 
@@ -120,8 +120,8 @@ describe("AuthHandler.hydrate", () => {
       entries: [{ tool: "test", path: credFile, contentsBase64: contents.toString("base64") }],
     });
 
-    const { readFileSync, statSync } = await import("node:fs");
-    expect(readFileSync(credFile, "utf8")).toBe("{\"hello\":\"world\"}");
+    const { readFileSync: fsReadFileSync, statSync } = await import("node:fs");
+    expect(fsReadFileSync(credFile, "utf8")).toBe("{\"hello\":\"world\"}");
     const stat = statSync(credFile);
     expect(stat.mode & 0o777).toBe(0o600);
   });
@@ -215,9 +215,9 @@ describe("AuthHandler claude-code post-auth hook", () => {
         kill: vi.fn(),
         wait: async () => {
           // Simulate the CLI writing the credential file on its way out.
-          const { mkdirSync, writeFileSync } = await import("node:fs");
+          const { mkdirSync, writeFileSync: fsWriteFileSync } = await import("node:fs");
           mkdirSync(join(home, ".claude"), { recursive: true });
-          writeFileSync(credPath, "{\"token\":\"x\"}");
+          fsWriteFileSync(credPath, "{\"token\":\"x\"}");
           return 0;
         },
       }),

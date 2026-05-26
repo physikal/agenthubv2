@@ -40,8 +40,8 @@ interface DeployBody {
 // Conservative: HTTPS only, host label charset only, no path traversal.
 // Covers github.com, gitlab.com, self-hosted GitLab/Gitea; rejects ssh,
 // file://, and anything with shell metacharacters.
-const GIT_URL_RE = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?\/[A-Za-z0-9._\-\/]{1,255}(?:\.git)?$/;
-const GIT_BRANCH_RE = /^[A-Za-z0-9._\-\/]{1,255}$/;
+const GIT_URL_RE = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?\/[A-Za-z0-9._\-/]{1,255}(?:\.git)?$/;
+const GIT_BRANCH_RE = /^[A-Za-z0-9._\-/]{1,255}$/;
 
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_ENV_VARS = 100;
@@ -88,7 +88,7 @@ export function deployRoutes() {
     }
 
     // Validate sourcePath if provided — prevent command injection and path traversal
-    if (body.sourcePath && (!/^\/home\/coder\/[a-zA-Z0-9._\-\/]+$/.test(body.sourcePath) || body.sourcePath.includes(".."))) {
+    if (body.sourcePath && (!/^\/home\/coder\/[a-zA-Z0-9._\-/]+$/.test(body.sourcePath) || body.sourcePath.includes(".."))) {
       return c.json(
         { error: "sourcePath must be an absolute path under /home/coder/ with no special characters" },
         400,
@@ -103,7 +103,7 @@ export function deployRoutes() {
     // Validate composePath — relative path under the source dir, no ..
     if (body.composePath) {
       if (
-        !/^[a-zA-Z0-9._\-\/]+$/.test(body.composePath) ||
+        !/^[a-zA-Z0-9._\-/]+$/.test(body.composePath) ||
         body.composePath.includes("..") ||
         body.composePath.startsWith("/")
       ) {

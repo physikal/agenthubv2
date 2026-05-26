@@ -146,7 +146,7 @@ export async function bundleWorkspace(input: BundleInput): Promise<WorkspaceBack
     const stderr = (err as { stderr?: string }).stderr ?? "";
     const tail = stderr.slice(-500);
     throw new Error(
-      `bundleWorkspace failed for user ${input.userId}: ${tail || String(err)}`,
+      `bundleWorkspace failed for user ${input.userId}: ${tail || String(err)}`, { cause: err },
     );
   }
 

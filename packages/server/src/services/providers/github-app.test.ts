@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the Octokit / auth-app surface before importing the module under test.
 // Each test sets up behavior via the returned mock functions. Keeping these

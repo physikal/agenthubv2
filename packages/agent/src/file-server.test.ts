@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, writeFileSync, unlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Server } from "node:http";
 import { startFileServer } from "./file-server.js";

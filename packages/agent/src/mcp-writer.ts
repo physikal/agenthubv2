@@ -91,7 +91,7 @@ function writeClaudeCode(o: RegisterMcpOptions): void {
       AGENT_TOKEN: o.agentToken,
     },
   };
-  const mcpServers = { ...(existing.mcpServers ?? {}), agentdeploy: entry };
+  const mcpServers = { ...existing.mcpServers, agentdeploy: entry };
   const next: ClaudeCodeConfig = { ...existing, mcpServers };
   writeJsonAtomic(path, next);
   o.log(`claude-code: registered agentdeploy in ${path}`);
@@ -124,7 +124,7 @@ function writeOpenCode(o: RegisterMcpOptions): void {
       AGENT_TOKEN: o.agentToken,
     },
   };
-  const mcp = { ...(existing.mcp ?? {}), agentdeploy: entry };
+  const mcp = { ...existing.mcp, agentdeploy: entry };
   const next: OpenCodeConfig = { ...existing, mcp };
   writeJsonAtomic(path, next);
   o.log(`opencode: registered agentdeploy in ${path}`);
@@ -159,7 +159,7 @@ function writeDroid(o: RegisterMcpOptions): void {
     },
     disabled: false,
   };
-  const mcpServers = { ...(existing.mcpServers ?? {}), agentdeploy: entry };
+  const mcpServers = { ...existing.mcpServers, agentdeploy: entry };
   const next: DroidConfig = { ...existing, mcpServers };
   writeJsonAtomic(path, next);
   o.log(`droid: registered agentdeploy in ${path}`);

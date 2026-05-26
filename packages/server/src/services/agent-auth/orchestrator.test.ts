@@ -26,10 +26,10 @@ class FakeStore implements SecretStore {
   async getSecret(p: string, n: string): Promise<string | null> { return this.written.get(p)?.[n] ?? null; }
   async getAllSecrets(_p: string): Promise<Record<string, string>> { return {}; }
   async setSecret(p: string, n: string, v: string): Promise<void> {
-    this.written.set(p, { ...(this.written.get(p) ?? {}), [n]: v });
+    this.written.set(p, { ...this.written.get(p), [n]: v });
   }
   async setSecrets(p: string, vs: Record<string, string>): Promise<void> {
-    this.written.set(p, { ...(this.written.get(p) ?? {}), ...vs });
+    this.written.set(p, { ...this.written.get(p), ...vs });
   }
   async deleteSecret(p: string, n: string): Promise<void> {
     const o = this.written.get(p);

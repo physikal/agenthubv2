@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import yaml from "js-yaml";
+import { load as yamlLoad } from "js-yaml";
 import { db, schema } from "../../db/index.js";
 import type { InfrastructureConfig } from "../../db/schema.js";
 import { DeployError } from "../deploy-error.js";
@@ -84,7 +84,7 @@ export function firstServicePortForDomain(
 ): { serviceName: string; containerPort: number } | null {
   let doc: ComposeDocForDomain;
   try {
-    doc = (yaml.load(composeText) ?? {}) as ComposeDocForDomain;
+    doc = (yamlLoad(composeText) ?? {}) as ComposeDocForDomain;
   } catch {
     return null;
   }

@@ -22,7 +22,7 @@ const PACKAGE_ID_RE = /^[a-z][a-z0-9-]{0,63}$/;
 const BIN_NAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const NPM_PKG_RE = /^(@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]{0,213}$/;
 // https-only, hostname chars limited, path chars kept reasonable.
-const URL_RE = /^https:\/\/[A-Za-z0-9.\-]{1,253}(?::\d{1,5})?\/[A-Za-z0-9._\-/?=&%]{0,2048}$/;
+const URL_RE = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?\/[A-Za-z0-9._\-/?=&%]{0,2048}$/;
 
 /** Mirror of the server-side InstallSpec. Kept in sync manually — no shared package. */
 export type InstallSpec =
@@ -191,7 +191,7 @@ async function installCurlSh(
           PREFIX: LOCAL_PREFIX,
           INSTALL_DIR: LOCAL_BIN,
           XDG_BIN_HOME: LOCAL_BIN,
-          ...(scriptEnv ?? {}),
+          ...scriptEnv,
         },
         timeoutMs: 300_000,
       },
@@ -253,7 +253,7 @@ function assertBinaryPresent(binName: string): void {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `install completed but ${binName} not found in ${LOCAL_BIN} (${msg})`,
+      `install completed but ${binName} not found in ${LOCAL_BIN} (${msg})`, { cause: err },
     );
   }
 }
