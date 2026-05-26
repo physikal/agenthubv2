@@ -41,6 +41,16 @@ pnpm --filter @agenthub/server exec vitest run path/to/file.test.ts
 pnpm --filter @agenthub/server exec vitest run -t "test name substring"
 ```
 
+### Path aliases (`@/*`)
+
+All source packages (`server`, `installer`, `web`) use `@/*` as an alias for their own `src/*`. Write imports as `@/db/index.js` instead of `../../db/index.js`. The alias is wired in three ways:
+
+- **typecheck / tsx dev** — `baseUrl` + `paths` in each package's `tsconfig.json`.
+- **vitest** — `vite-tsconfig-paths` plugin in each package's `vitest.config.ts` (and `vite.config.ts` for web).
+- **prod `node dist`** (server + installer only) — `tsc-alias` runs after `tsc` in the `build` script and rewrites `@/...` specifiers in `dist/` to plain relative paths. `rg "@/" packages/<pkg>/dist` should be empty after a build.
+
+`agent` is skipped — it has no parent-relative imports.
+
 ### Lint configuration (`.oxlintrc.json`)
 oxlint 1.66.0. Formatting enforcement is deferred — `oxfmt` is still 0.x pre-stable.
 
