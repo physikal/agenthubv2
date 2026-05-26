@@ -14,6 +14,7 @@ import { listCatalog } from "./packages/catalog.js";
 import { getSecretStore } from "./secrets/index.js";
 import { resolveInfraConfig } from "./secrets/helpers.js";
 import { resolveWorkspaceEnv } from "./secrets/workspace-env.js";
+import { parseInfraConfig } from "./infra-config.js";
 
 // Pinned to literal types so drizzle's inArray accepts them as values for
 // the provider column (SQLiteText with an enum data type).
@@ -51,7 +52,7 @@ async function buildAiProviderEnv(userId: string): Promise<Record<string, string
   for (const row of rows) {
     let cfg: Record<string, unknown>;
     try {
-      const metadata = JSON.parse(row.config) as Record<string, unknown>;
+      const metadata = parseInfraConfig(row.config);
       cfg = await resolveInfraConfig(userId, row.id, metadata);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -297,77 +298,13 @@ export class SessionManager {
         statusDetail: "Creating workspace...",
       });
 
-      const workspaceId = randomUUID();
       const userId = session.userId ?? "default";
       if (!/^[a-f0-9-]{36}$/.test(userId) && userId !== "default") {
         throw new Error("Invalid userId format");
       }
 
-      const volumeName = `agenthub-home-${userId}`;
-
-      // If the user has a GitHub App installation, surface the account
-      // login as GITHUB_ACCOUNT_LOGIN so the agent's ~/.gitconfig writer
-      // can seed git user.name/email + write the credential-helper config.
-      // We deliberately do NOT inject the token itself into env — the
-      // helper fetches one server-side per git operation via
-      // /api/agent/github/token, keeping raw tokens off the workspace
-      // filesystem, out of process envs, and out of backups.
-      const env: Record<string, string> = {
-        PORTAL_URL: this.portalUrl,
-        AGENT_TOKEN: agentToken,
-        AGENT_PORT: String(AGENT_PORT),
-        SESSION_ID: session.id,
-        SESSION_NAME: session.name,
-      };
-      try {
-        const install = firstActiveInstallationForUser(userId);
-        if (install) env["GITHUB_ACCOUNT_LOGIN"] = install.accountLogin;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[session ${session.id}] skipping GitHub credential setup: ${msg}`);
-      }
-
-      // Inject the user's stored AI provider keys (Anthropic, MiniMax, OpenAI)
-      // so workspace shims authenticate without re-prompting every session.
-      // Failures here warn and continue — a missing key just means the user
-      // sees the CLI's own auth prompt on first invocation, same as before.
-      try {
-        Object.assign(env, await buildAiProviderEnv(userId));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[session ${session.id}] AI provider env injection failed: ${msg}`);
-      }
-
-      // Inject the user's workspace-secrets (UI: Secrets → Workspace secrets).
-      // Reserved names are filtered by resolveWorkspaceEnv itself, so the
-      // user can never shadow AGENT_TOKEN / ANTHROPIC_API_KEY / etc. — those
-      // entries get dropped silently rather than failing the session start.
-      try {
-        Object.assign(env, await resolveWorkspaceEnv(userId));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[session ${session.id}] workspace-env injection failed: ${msg}`);
-      }
-
-      const ref = await this.provisioner.create({
-        workspaceId,
-        userId,
-        image: this.workspaceImage,
-        volumeName,
-        displayName: session.name,
-        env,
-      });
-
-      this.updateSession(session.id, {
-        workspaceId: ref.workspaceId,
-        providerId: ref.providerId,
-        workspaceHost: ref.host,
-        status: "starting",
-        statusDetail: "Waiting for workspace...",
-      });
-
-      const ip = await this.provisioner.waitForIp(ref);
-      this.updateSession(session.id, { workspaceIp: ip });
+      const env = await this.buildWorkspaceEnv(session, userId, agentToken);
+      const ip = await this.provisionWorkspace(session, userId, env);
 
       this.updateSession(session.id, {
         statusDetail: "Connecting to agent...",
@@ -399,6 +336,100 @@ export class SessionManager {
         statusDetail: message,
       });
     }
+  }
+
+  /**
+   * Build the environment variable map for a new workspace container.
+   * Includes base vars, optional GitHub account login, AI provider keys,
+   * and workspace secrets. The GitHub / AI / secret injection steps are each
+   * best-effort: failures warn and continue rather than aborting the session.
+   */
+  private async buildWorkspaceEnv(
+    session: Session,
+    userId: string,
+    agentToken: string,
+  ): Promise<Record<string, string>> {
+    // If the user has a GitHub App installation, surface the account
+    // login as GITHUB_ACCOUNT_LOGIN so the agent's ~/.gitconfig writer
+    // can seed git user.name/email + write the credential-helper config.
+    // We deliberately do NOT inject the token itself into env — the
+    // helper fetches one server-side per git operation via
+    // /api/agent/github/token, keeping raw tokens off the workspace
+    // filesystem, out of process envs, and out of backups.
+    const env: Record<string, string> = {
+      PORTAL_URL: this.portalUrl,
+      AGENT_TOKEN: agentToken,
+      AGENT_PORT: String(AGENT_PORT),
+      SESSION_ID: session.id,
+      SESSION_NAME: session.name,
+    };
+    try {
+      const install = firstActiveInstallationForUser(userId);
+      if (install) env["GITHUB_ACCOUNT_LOGIN"] = install.accountLogin;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[session ${session.id}] skipping GitHub credential setup: ${msg}`);
+    }
+
+    // Inject the user's stored AI provider keys (Anthropic, MiniMax, OpenAI)
+    // so workspace shims authenticate without re-prompting every session.
+    // Failures here warn and continue — a missing key just means the user
+    // sees the CLI's own auth prompt on first invocation, same as before.
+    try {
+      Object.assign(env, await buildAiProviderEnv(userId));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[session ${session.id}] AI provider env injection failed: ${msg}`);
+    }
+
+    // Inject the user's workspace-secrets (UI: Secrets → Workspace secrets).
+    // Reserved names are filtered by resolveWorkspaceEnv itself, so the
+    // user can never shadow AGENT_TOKEN / ANTHROPIC_API_KEY / etc. — those
+    // entries get dropped silently rather than failing the session start.
+    try {
+      Object.assign(env, await resolveWorkspaceEnv(userId));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[session ${session.id}] workspace-env injection failed: ${msg}`);
+    }
+
+    return env;
+  }
+
+  /**
+   * Create and start the workspace container, then wait for a reachable IP.
+   * Updates the session record in the DB at each state transition. Fatal
+   * errors propagate to the caller (provisionAndStart's outer catch).
+   */
+  private async provisionWorkspace(
+    session: Session,
+    userId: string,
+    env: Record<string, string>,
+  ): Promise<string> {
+    const workspaceId = randomUUID();
+    const volumeName = `agenthub-home-${userId}`;
+
+    const ref = await this.provisioner.create({
+      workspaceId,
+      userId,
+      image: this.workspaceImage,
+      volumeName,
+      displayName: session.name,
+      env,
+    });
+
+    this.updateSession(session.id, {
+      workspaceId: ref.workspaceId,
+      providerId: ref.providerId,
+      workspaceHost: ref.host,
+      status: "starting",
+      statusDetail: "Waiting for workspace...",
+    });
+
+    const ip = await this.provisioner.waitForIp(ref);
+    this.updateSession(session.id, { workspaceIp: ip });
+
+    return ip;
   }
 
   private async connectToAgent(

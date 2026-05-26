@@ -9,6 +9,7 @@ import type { AgentSessionContext } from "../../middleware/auth.js";
 import { DeployError } from "../deploy-error.js";
 import { firstPublishedTcpPort, parseComposePs } from "./local-deploy-ports.js";
 import { resolveAgenthubHost } from "../public-host.js";
+import { updateDeployment as updateStatus } from "./db.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -168,13 +169,6 @@ function buildCompose(
     lines.push(`      ${k}: "${v.replace(/"/g, '\\"')}"`);
   }
   return lines.join("\n") + "\n";
-}
-
-function updateStatus(deployId: string, patch: Partial<typeof schema.deployments.$inferInsert>): void {
-  db.update(schema.deployments)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(eq(schema.deployments.id, deployId))
-    .run();
 }
 
 async function inspectPublishedPort(project: string): Promise<number | null> {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.js";
 import { DeployError } from "../deploy-error.js";
+import { updateDeployment as updateStatus } from "./db.js";
 
 /**
  * Deploy to DigitalOcean App Platform. Creates an app pointing at a
@@ -121,16 +122,6 @@ function buildAppSpec(input: DOAppsDeployInput, region: string | undefined): Rec
       },
     ],
   };
-}
-
-function updateStatus(
-  deployId: string,
-  patch: Partial<typeof schema.deployments.$inferInsert>,
-): void {
-  db.update(schema.deployments)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(eq(schema.deployments.id, deployId))
-    .run();
 }
 
 export async function doAppsDeploy(

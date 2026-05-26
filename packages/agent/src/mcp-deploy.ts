@@ -216,262 +216,296 @@ const TOOLS = [
   },
 ];
 
-async function handleToolCall(
-  name: string,
+// --- Tool handler return type ---
+
+type ToolResult = { content: { type: string; text: string }[] };
+
+// --- Per-tool handlers ---
+
+/** Step 1: no `target` → introspect source + ask server for viable targets. */
+async function handleChooseTarget(args: Record<string, unknown>): Promise<ToolResult> {
+  const sourcePath = (args["source_path"] as string | undefined) ?? process.cwd();
+  const srcIntrospect =
+    args["source_path"] || args["compose_config"] || args["git_url"]
+      ? introspectSource(sourcePath)
+      : null;
+  const analysis = srcIntrospect ?? {
+    path: sourcePath,
+    hasDockerfile: false,
+    hasCompose: Boolean(args["compose_config"]),
+    composePath: null,
+    isStaticSite: false,
+    hasPackageJson: false,
+    gitState: null,
+  };
+  const probe = await apiCall("POST", "/targets", {
+    source_analysis: analysis,
+  });
+  if (!probe.ok) {
+    const err = probe.data as { error?: string };
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Could not list targets: ${err.error ?? "Unknown error"}`,
+        },
+      ],
+    };
+  }
+  const payload = probe.data as {
+    source_analysis: unknown;
+    viable_targets: Array<{
+      id: string;
+      label: string;
+      description: string;
+      requires?: string[];
+    }>;
+  };
+  const chooseTarget = {
+    status: "choose_target",
+    source_analysis: analysis,
+    viable_targets: payload.viable_targets,
+    hint: "Rerun `deploy` with the `target` arg set to one of viable_targets[].id. No automatic default — pick the one you want.",
+  };
+  return {
+    content: [{ type: "text", text: JSON.stringify(chooseTarget, null, 2) }],
+  };
+}
+
+/**
+ * Step 1.5 (Dokploy only): target set but no domain and not internal_only →
+ * probe domain info and return a `choose_domain` prompt.
+ */
+async function handleDomainCheck(target: string): Promise<ToolResult> {
+  const probe = await apiCall("POST", "/domain-check", { target });
+  if (!probe.ok) {
+    const err = probe.data as { error?: string };
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Could not probe domain info: ${err.error ?? "Unknown error"}`,
+        },
+      ],
+    };
+  }
+  const payload = probe.data as {
+    target: string;
+    publicHost: string;
+    publicHostSource: "explicit" | "baseUrl";
+    cloudflare: Record<string, unknown>;
+    hint: string;
+  };
+  const chooseDomain = {
+    status: "choose_domain",
+    target: payload.target,
+    publicHost: payload.publicHost,
+    publicHostSource: payload.publicHostSource,
+    cloudflare: payload.cloudflare,
+    hint: payload.hint,
+  };
+  return {
+    content: [{ type: "text", text: JSON.stringify(chooseDomain, null, 2) }],
+  };
+}
+
+/** Step 2: `target` is set — build request body and deploy. */
+async function handleDeploy(
   args: Record<string, unknown>,
-): Promise<{ content: { type: string; text: string }[] }> {
-  switch (name) {
-    case "deploy": {
-      const sourcePath =
-        (args["source_path"] as string | undefined) ?? process.cwd();
-      const target = args["target"] as string | undefined;
+  target: string,
+): Promise<ToolResult> {
+  const sourcePath = (args["source_path"] as string | undefined) ?? process.cwd();
+  const body: Record<string, unknown> = {
+    name: args["name"],
+    domain: args["domain"],
+    internalOnly: args["internal_only"] ?? false,
+    database: args["database"] ?? "none",
+  };
+  if (args["git_url"]) {
+    body["gitUrl"] = args["git_url"];
+    if (args["git_branch"]) body["gitBranch"] = args["git_branch"];
+  } else if (args["compose_config"]) {
+    body["composeConfig"] = args["compose_config"];
+  } else {
+    body["sourcePath"] = sourcePath;
+  }
+  if (args["compose_path"]) body["composePath"] = args["compose_path"];
+  if (args["env_vars"] && typeof args["env_vars"] === "object") {
+    body["envVars"] = args["env_vars"];
+  }
 
-      // Step 1: no `target` → introspect + ask the server what's viable.
-      if (!target) {
-        const srcIntrospect =
-          args["source_path"] || args["compose_config"] || args["git_url"]
-            ? introspectSource(sourcePath)
-            : null;
-        const analysis = srcIntrospect ?? {
-          path: sourcePath,
-          hasDockerfile: false,
-          hasCompose: Boolean(args["compose_config"]),
-          composePath: null,
-          isStaticSite: false,
-          hasPackageJson: false,
-          gitState: null,
-        };
-        const probe = await apiCall("POST", "/targets", {
-          source_analysis: analysis,
-        });
-        if (!probe.ok) {
-          const err = probe.data as { error?: string };
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Could not list targets: ${err.error ?? "Unknown error"}`,
-              },
-            ],
-          };
-        }
-        const payload = probe.data as {
-          source_analysis: unknown;
-          viable_targets: Array<{
-            id: string;
-            label: string;
-            description: string;
-            requires?: string[];
-          }>;
-        };
-        const chooseTarget = {
-          status: "choose_target",
-          source_analysis: analysis,
-          viable_targets: payload.viable_targets,
-          hint: "Rerun `deploy` with the `target` arg set to one of viable_targets[].id. No automatic default — pick the one you want.",
-        };
-        return {
-          content: [{ type: "text", text: JSON.stringify(chooseTarget, null, 2) }],
-        };
-      }
-
-      // Step 1.5 (Dokploy only): target is set but the caller didn't pick a
-      // domain and didn't opt into internal_only. Ask the server what the
-      // Dokploy instance's public host is + whether a Cloudflare integration
-      // can auto-create DNS for the eventual choice. Return a `choose_domain`
-      // prompt so the agent surfaces those facts to the user before we
-      // commit to a URL.
-      const domainArg = args["domain"] as string | undefined;
-      const internalOnly = args["internal_only"] === true;
-      if (target.startsWith("dokploy:") && !domainArg && !internalOnly) {
-        const probe = await apiCall("POST", "/domain-check", { target });
-        if (!probe.ok) {
-          const err = probe.data as { error?: string };
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Could not probe domain info: ${err.error ?? "Unknown error"}`,
-              },
-            ],
-          };
-        }
-        const payload = probe.data as {
-          target: string;
-          publicHost: string;
-          publicHostSource: "explicit" | "baseUrl";
-          cloudflare: Record<string, unknown>;
-          hint: string;
-        };
-        const chooseDomain = {
-          status: "choose_domain",
-          target: payload.target,
-          publicHost: payload.publicHost,
-          publicHostSource: payload.publicHostSource,
-          cloudflare: payload.cloudflare,
-          hint: payload.hint,
-        };
-        return {
-          content: [{ type: "text", text: JSON.stringify(chooseDomain, null, 2) }],
-        };
-      }
-
-      // Step 2: `target` is set — build the request body and deploy.
-      const body: Record<string, unknown> = {
-        name: args["name"],
-        domain: args["domain"],
-        internalOnly: args["internal_only"] ?? false,
-        database: args["database"] ?? "none",
-      };
-      if (args["git_url"]) {
-        body["gitUrl"] = args["git_url"];
-        if (args["git_branch"]) body["gitBranch"] = args["git_branch"];
-      } else if (args["compose_config"]) {
-        body["composeConfig"] = args["compose_config"];
-      } else {
-        body["sourcePath"] = sourcePath;
-      }
-      if (args["compose_path"]) body["composePath"] = args["compose_path"];
-      if (args["env_vars"] && typeof args["env_vars"] === "object") {
-        body["envVars"] = args["env_vars"];
-      }
-
-      // Translate target → infraName. `local` uses the zero-setup
-      // local-docker row the server seeded for the user. Other prefixes
-      // carry the user-configured infra name after the colon.
-      if (target === "local") {
-        body["infraName"] = "Local Docker";
-      } else {
-        const colon = target.indexOf(":");
-        if (colon === -1) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Unknown target "${target}". Expected \`local\` or \`<kind>:<infra_name>\`.`,
-              },
-            ],
-          };
-        }
-        body["infraName"] = target.slice(colon + 1);
-      }
-
-      if (args["infra_name"]) body["infraName"] = args["infra_name"];
-      if (args["dns_name"]) body["dnsName"] = args["dns_name"];
-      const result = await apiCall("POST", "", body);
-
-      if (!result.ok) {
-        const err = result.data as { error?: string };
-        return { content: [{ type: "text", text: `Deploy failed: ${err.error ?? "Unknown error"}` }] };
-      }
-
-      // 200 = updated existing deployment, 201 = created new
-      const verb = result.status === 200 ? "Update" : "Deployment";
-      const data = result.data as { id: string; url: string | null };
-      const msg = data.url
-        ? `${verb} started. ID: ${data.id}\nURL: ${data.url} (will be live once build completes)`
-        : `${verb} started. ID: ${data.id} — poll list_deployments for the URL once the build completes.`;
-      return { content: [{ type: "text", text: msg }] };
-    }
-
-    case "list_deployments": {
-      const result = await apiCall("GET", "/deployments");
-      if (!result.ok) {
-        return { content: [{ type: "text", text: "Failed to list deployments" }] };
-      }
-
-      const deployments = result.data as {
-        id: string;
-        name: string;
-        domain: string | null;
-        url: string | null;
-        status: string;
-        statusDetail: string | null;
-        createdAt: number;
-      }[];
-
-      if (deployments.length === 0) {
-        return { content: [{ type: "text", text: "No active deployments." }] };
-      }
-
-      const lines = deployments.map((d) => {
-        // Server is authoritative for the stored URL — its scheme/port match
-        // the actual binding (lan-mode http, public-mode https, custom port).
-        // Synthesizing https://${domain} as a fallback misleads in lan mode.
-        const url = d.url ?? (d.domain ? `(URL pending — ${d.domain})` : "(no URL)");
-        const detail = d.status === "failed" && d.statusDetail
-          ? ` — ${d.statusDetail}`
-          : "";
-        return `- ${d.name} [${d.status}] ${url} (ID: ${d.id})${detail}`;
-      });
-      return { content: [{ type: "text", text: lines.join("\n") }] };
-    }
-
-    case "deployment_logs": {
-      const id = args["deployment_id"] as string;
-      const lines = (args["lines"] as number | undefined) ?? 100;
-      const result = await apiCall("GET", `/deployments/${id}/logs?lines=${String(lines)}`);
-
-      if (!result.ok) {
-        const err = result.data as { error?: string };
-        return { content: [{ type: "text", text: `Failed: ${err.error ?? "Unknown error"}` }] };
-      }
-
-      const data = result.data as { logs: string };
-      return { content: [{ type: "text", text: data.logs || "(no logs)" }] };
-    }
-
-    case "restart_deployment": {
-      const id = args["deployment_id"] as string;
-      const result = await apiCall("POST", `/deployments/${id}/restart`);
-
-      if (!result.ok) {
-        const err = result.data as { error?: string };
-        return { content: [{ type: "text", text: `Restart failed: ${err.error ?? "Unknown error"}` }] };
-      }
-      return { content: [{ type: "text", text: "Deployment restarted." }] };
-    }
-
-    case "destroy_deployment": {
-      const id = args["deployment_id"] as string;
-      const result = await apiCall("DELETE", `/deployments/${id}`);
-
-      if (!result.ok) {
-        const err = result.data as { error?: string };
-        return { content: [{ type: "text", text: `Destroy failed: ${err.error ?? "Unknown error"}` }] };
-      }
-      return { content: [{ type: "text", text: "Deployment destroyed." }] };
-    }
-
-    case "push_to_github": {
-      const body: Record<string, unknown> = {
-        path: args["path"],
-        repo: args["repo"],
-      };
-      if (typeof args["private"] === "boolean") body["private"] = args["private"];
-      if (args["commit_message"]) body["commitMessage"] = args["commit_message"];
-      if (args["description"]) body["description"] = args["description"];
-
-      const result = await apiCallAt("POST", "/api/agent/github/push", body);
-      if (!result.ok) {
-        const err = result.data as { error?: string };
-        return {
-          content: [
-            { type: "text", text: `GitHub push failed: ${err.error ?? "Unknown error"}` },
-          ],
-        };
-      }
-      const data = result.data as { repo: string; cloneUrl: string; branch: string };
+  // Translate target → infraName. `local` uses the zero-setup
+  // local-docker row the server seeded for the user. Other prefixes
+  // carry the user-configured infra name after the colon.
+  if (target === "local") {
+    body["infraName"] = "Local Docker";
+  } else {
+    const colon = target.indexOf(":");
+    if (colon === -1) {
       return {
         content: [
           {
             type: "text",
-            text: `Pushed to ${data.repo} on branch ${data.branch}.\nClone URL: ${data.cloneUrl}`,
+            text: `Unknown target "${target}". Expected \`local\` or \`<kind>:<infra_name>\`.`,
           },
         ],
       };
     }
+    body["infraName"] = target.slice(colon + 1);
+  }
 
+  if (args["infra_name"]) body["infraName"] = args["infra_name"];
+  if (args["dns_name"]) body["dnsName"] = args["dns_name"];
+  const result = await apiCall("POST", "", body);
+
+  if (!result.ok) {
+    const err = result.data as { error?: string };
+    return { content: [{ type: "text", text: `Deploy failed: ${err.error ?? "Unknown error"}` }] };
+  }
+
+  // 200 = updated existing deployment, 201 = created new
+  const verb = result.status === 200 ? "Update" : "Deployment";
+  const data = result.data as { id: string; url: string | null };
+  const msg = data.url
+    ? `${verb} started. ID: ${data.id}\nURL: ${data.url} (will be live once build completes)`
+    : `${verb} started. ID: ${data.id} — poll list_deployments for the URL once the build completes.`;
+  return { content: [{ type: "text", text: msg }] };
+}
+
+/** Dispatches the three deploy sub-phases based on args. */
+async function handleDeployDispatch(args: Record<string, unknown>): Promise<ToolResult> {
+  const target = args["target"] as string | undefined;
+
+  if (!target) {
+    return handleChooseTarget(args);
+  }
+
+  const domainArg = args["domain"] as string | undefined;
+  const internalOnly = args["internal_only"] === true;
+  if (target.startsWith("dokploy:") && !domainArg && !internalOnly) {
+    return handleDomainCheck(target);
+  }
+
+  return handleDeploy(args, target);
+}
+
+async function handleListDeployments(): Promise<ToolResult> {
+  const result = await apiCall("GET", "/deployments");
+  if (!result.ok) {
+    return { content: [{ type: "text", text: "Failed to list deployments" }] };
+  }
+
+  const deployments = result.data as {
+    id: string;
+    name: string;
+    domain: string | null;
+    url: string | null;
+    status: string;
+    statusDetail: string | null;
+    createdAt: number;
+  }[];
+
+  if (deployments.length === 0) {
+    return { content: [{ type: "text", text: "No active deployments." }] };
+  }
+
+  const lines = deployments.map((d) => {
+    // Server is authoritative for the stored URL — its scheme/port match
+    // the actual binding (lan-mode http, public-mode https, custom port).
+    // Synthesizing https://${domain} as a fallback misleads in lan mode.
+    const url = d.url ?? (d.domain ? `(URL pending — ${d.domain})` : "(no URL)");
+    const detail = d.status === "failed" && d.statusDetail
+      ? ` — ${d.statusDetail}`
+      : "";
+    return `- ${d.name} [${d.status}] ${url} (ID: ${d.id})${detail}`;
+  });
+  return { content: [{ type: "text", text: lines.join("\n") }] };
+}
+
+async function handleDeploymentLogs(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = args["deployment_id"] as string;
+  const lines = (args["lines"] as number | undefined) ?? 100;
+  const result = await apiCall("GET", `/deployments/${id}/logs?lines=${String(lines)}`);
+
+  if (!result.ok) {
+    const err = result.data as { error?: string };
+    return { content: [{ type: "text", text: `Failed: ${err.error ?? "Unknown error"}` }] };
+  }
+
+  const data = result.data as { logs: string };
+  return { content: [{ type: "text", text: data.logs || "(no logs)" }] };
+}
+
+async function handleRestartDeployment(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = args["deployment_id"] as string;
+  const result = await apiCall("POST", `/deployments/${id}/restart`);
+
+  if (!result.ok) {
+    const err = result.data as { error?: string };
+    return { content: [{ type: "text", text: `Restart failed: ${err.error ?? "Unknown error"}` }] };
+  }
+  return { content: [{ type: "text", text: "Deployment restarted." }] };
+}
+
+async function handleDestroyDeployment(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = args["deployment_id"] as string;
+  const result = await apiCall("DELETE", `/deployments/${id}`);
+
+  if (!result.ok) {
+    const err = result.data as { error?: string };
+    return { content: [{ type: "text", text: `Destroy failed: ${err.error ?? "Unknown error"}` }] };
+  }
+  return { content: [{ type: "text", text: "Deployment destroyed." }] };
+}
+
+async function handlePushToGithub(args: Record<string, unknown>): Promise<ToolResult> {
+  const body: Record<string, unknown> = {
+    path: args["path"],
+    repo: args["repo"],
+  };
+  if (typeof args["private"] === "boolean") body["private"] = args["private"];
+  if (args["commit_message"]) body["commitMessage"] = args["commit_message"];
+  if (args["description"]) body["description"] = args["description"];
+
+  const result = await apiCallAt("POST", "/api/agent/github/push", body);
+  if (!result.ok) {
+    const err = result.data as { error?: string };
+    return {
+      content: [
+        { type: "text", text: `GitHub push failed: ${err.error ?? "Unknown error"}` },
+      ],
+    };
+  }
+  const data = result.data as { repo: string; cloneUrl: string; branch: string };
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Pushed to ${data.repo} on branch ${data.branch}.\nClone URL: ${data.cloneUrl}`,
+      },
+    ],
+  };
+}
+
+// --- Dispatcher ---
+
+async function handleToolCall(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  switch (name) {
+    case "deploy":
+      return handleDeployDispatch(args);
+    case "list_deployments":
+      return handleListDeployments();
+    case "deployment_logs":
+      return handleDeploymentLogs(args);
+    case "restart_deployment":
+      return handleRestartDeployment(args);
+    case "destroy_deployment":
+      return handleDestroyDeployment(args);
+    case "push_to_github":
+      return handlePushToGithub(args);
     default:
       return { content: [{ type: "text", text: `Unknown tool: ${name}` }] };
   }

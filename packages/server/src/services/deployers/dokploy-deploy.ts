@@ -5,6 +5,7 @@ import { db, schema } from "../../db/index.js";
 import type { InfrastructureConfig } from "../../db/schema.js";
 import { DeployError } from "../deploy-error.js";
 import { resolveInfraConfig } from "../secrets/helpers.js";
+import { parseInfraConfig } from "../infra-config.js";
 import {
   dokployRequest,
   isLanOnlyHost,
@@ -159,7 +160,7 @@ async function upsertCfRecordForDomain(
   const cfResolved = await resolveInfraConfig(
     userId,
     cfInfra.id,
-    JSON.parse(cfInfra.config) as Record<string, unknown>,
+    parseInfraConfig(cfInfra.config),
   );
   const cfToken = cfResolved["apiToken"];
   const cfZoneId = cfResolved["zoneId"];
@@ -216,7 +217,7 @@ async function deleteCfRecordForDomain(
   const cfResolved = await resolveInfraConfig(
     userId,
     cfInfra.id,
-    JSON.parse(cfInfra.config) as Record<string, unknown>,
+    parseInfraConfig(cfInfra.config),
   );
   const cfToken = cfResolved["apiToken"];
   const cfZoneId = cfResolved["zoneId"];
