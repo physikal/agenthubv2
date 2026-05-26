@@ -45,7 +45,9 @@ export function previewRoutes(sessionManager: SessionManager) {
     const fileUrl = `http://${session.workspaceIp}:${String(AGENT_FILE_SERVER_PORT)}/${filePath}`;
 
     try {
-      const upstream = await fetch(fileUrl);
+      const upstream = await fetch(fileUrl, {
+        headers: { "X-Agent-Token": session.agentToken ?? "" },
+      });
 
       if (!upstream.ok) {
         return c.json(

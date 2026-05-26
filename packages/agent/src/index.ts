@@ -53,7 +53,7 @@ try {
 console.log(`[agent] starting on port ${String(PORT)}, host: ${hostname()}`);
 
 const server = new AgentServer({ port: PORT, authToken: AUTH_TOKEN });
-const fileServer = startFileServer();
+const fileServer = startFileServer(AUTH_TOKEN);
 
 const authHandler = new AuthHandler({ send: (m) => server.send(m) });
 server.setAuthRouter((m) => authHandler.handle(m));

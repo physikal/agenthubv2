@@ -2,10 +2,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createReadStream, statSync, realpathSync } from "node:fs";
 import { extname } from "node:path";
 import type { Server } from "node:http";
+import { safeEqual } from "./auth/safe-compare.js";
 
 const FILE_SERVER_PORT = 9877;
 
-const ALLOWED_ROOTS = ["/home/coder", "/tmp"];
+// Resolve symlinks in the allowed roots so the realpath-based check works on
+// platforms where /tmp is a symlink (e.g. macOS /tmp → /private/tmp).
+const ALLOWED_ROOTS = ["/home/coder", "/tmp"].map((r) => {
+  try {
+    return realpathSync(r);
+  } catch {
+    return r;
+  }
+});
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -41,7 +50,14 @@ function getMimeType(filepath: string): string {
   return MIME_TYPES[ext] ?? "application/octet-stream";
 }
 
-function handleRequest(req: IncomingMessage, res: ServerResponse): void {
+function handleRequest(req: IncomingMessage, res: ServerResponse, authToken: string): void {
+  const tok = req.headers["x-agent-token"];
+  if (!authToken || typeof tok !== "string" || !safeEqual(tok, authToken)) {
+    res.writeHead(401);
+    res.end("Unauthorized");
+    return;
+  }
+
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405);
     res.end("Method not allowed");
@@ -118,8 +134,8 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
   });
 }
 
-export function startFileServer(): Server {
-  const server = createServer(handleRequest);
+export function startFileServer(authToken: string): Server {
+  const server = createServer((req, res) => handleRequest(req, res, authToken));
   server.listen(FILE_SERVER_PORT, "0.0.0.0", () => {
     console.log(`[agent] file server listening on port ${String(FILE_SERVER_PORT)}`);
   });
