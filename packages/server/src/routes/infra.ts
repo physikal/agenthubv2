@@ -16,6 +16,7 @@ import {
 } from "../services/secrets/index.js";
 import { getHostingProvider } from "../services/providers/index.js";
 import { verifyNonHostingCredentials } from "../services/verify.js";
+import { parseInfraConfig } from "../services/infra-config.js";
 
 /**
  * Phase 2 minimum: manage Cloudflare DNS infra configs. The inner-MCP deploy
@@ -139,7 +140,7 @@ export function infraRoutes() {
     if (!row) return c.json({ error: "Not found" }, 404);
     // Single-config view: resolve secrets from Infisical so the UI can show
     // the masked real value (last 4 chars) instead of blank fields.
-    const metadata = JSON.parse(row.config) as Record<string, unknown>;
+    const metadata = parseInfraConfig(row.config);
     const full = await resolveInfraConfig(user.id, id, metadata);
     return c.json({ ...row, config: maskConfig(JSON.stringify(full)) });
   });
@@ -342,7 +343,7 @@ export function infraRoutes() {
     const full = await resolveInfraConfig(
       user.id,
       id,
-      JSON.parse(row.config) as Record<string, unknown>,
+      parseInfraConfig(row.config),
     );
     // Non-HostingProvider integrations (cloudflare, b2, github, ai-*) have
     // bespoke probes. HostingProvider compute targets defer to provider.verify.
@@ -394,7 +395,7 @@ export function infraRoutes() {
         const full = await resolveInfraConfig(
           user.id,
           id,
-          JSON.parse(row.config) as Record<string, unknown>,
+          parseInfraConfig(row.config),
         );
         const result = await provider.provision(full, { userId: user.id, name: row.name });
         db.update(schema.infrastructureConfigs)
@@ -464,7 +465,7 @@ export function infraRoutes() {
       const full = await resolveInfraConfig(
         user.id,
         id,
-        JSON.parse(row.config) as Record<string, unknown>,
+        parseInfraConfig(row.config),
       );
       await provider.destroy(full, row.hostingNodeId);
     } catch (err) {

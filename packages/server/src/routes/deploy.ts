@@ -21,6 +21,7 @@ import {
 } from "../services/deployers/dokploy-api.js";
 import { lookupZoneName } from "../services/dns/cloudflare.js";
 import { resolveAgenthubHost } from "../services/public-host.js";
+import { parseInfraConfig } from "../services/infra-config.js";
 
 interface DeployBody {
   name: string;
@@ -426,7 +427,7 @@ export function deployRoutes() {
       await resolveInfraConfig(
         user.id,
         dokployInfra.id,
-        JSON.parse(dokployInfra.config) as Record<string, unknown>,
+        parseInfraConfig(dokployInfra.config),
       ),
     );
     const { host: publicHost, source: publicHostSource } = resolvePublicHost(dokployCfg);
@@ -459,7 +460,7 @@ export function deployRoutes() {
       const cfResolved = await resolveInfraConfig(
         user.id,
         cfInfra.id,
-        JSON.parse(cfInfra.config) as Record<string, unknown>,
+        parseInfraConfig(cfInfra.config),
       );
       const cfToken = cfResolved["apiToken"];
       const cfZoneId = cfResolved["zoneId"];

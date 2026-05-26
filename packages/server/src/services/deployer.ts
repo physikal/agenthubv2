@@ -12,6 +12,7 @@ import {
   sshWriteFile,
 } from "./shell-safety.js";
 import { resolveInfraConfig } from "./secrets/helpers.js";
+import { parseInfraConfig } from "./infra-config.js";
 import { introspectGitRepo } from "./git-introspect.js";
 import { DeployError } from "./deploy-error.js";
 import {
@@ -380,7 +381,7 @@ export async function deploy(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     const out = await doAppsDeploy(infra, resolved, {
       userId: input.userId,
@@ -423,7 +424,7 @@ export async function deploy(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     const out: DokployDeployInput = {
       userId: input.userId,
@@ -683,7 +684,7 @@ export async function deploy(
           const cf = (await resolveInfraConfig(
             input.userId,
             cfConfig.id,
-            JSON.parse(cfConfig.config) as Record<string, unknown>,
+            parseInfraConfig(cfConfig.config),
           )) as { apiToken?: string; zoneId?: string };
           if (!cf.apiToken || !cf.zoneId) {
             console.warn(
@@ -765,7 +766,7 @@ export async function getDeploymentLogs(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     return dokployLogs(resolved, deployment.containerId, lines);
   }
@@ -783,7 +784,7 @@ export async function getDeploymentLogs(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     return doAppsLogs(resolved, deployment.containerId, lines);
   }
@@ -853,7 +854,7 @@ export async function restartDeployment(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     await dokployRestart(resolved, deployment.containerId);
     db.update(schema.deployments)
@@ -882,7 +883,7 @@ export async function restartDeployment(
     const resolved = await resolveInfraConfig(
       infra.userId,
       infra.id,
-      JSON.parse(infra.config) as Record<string, unknown>,
+      parseInfraConfig(infra.config),
     );
     await doAppsRestart(resolved, deployment.containerId);
     db.update(schema.deployments)
@@ -940,7 +941,7 @@ export async function destroyDeployment(
         const resolved = await resolveInfraConfig(
           infra.userId,
           infra.id,
-          JSON.parse(infra.config) as Record<string, unknown>,
+          parseInfraConfig(infra.config),
         );
         await dokployDestroy(resolved, deployment.containerId, {
           userId: deployment.userId,
@@ -975,7 +976,7 @@ export async function destroyDeployment(
         const resolved = await resolveInfraConfig(
           infra.userId,
           infra.id,
-          JSON.parse(infra.config) as Record<string, unknown>,
+          parseInfraConfig(infra.config),
         );
         await doAppsDestroy(resolved, deployment.containerId);
       } catch (err) {
@@ -1039,7 +1040,7 @@ export async function destroyDeployment(
           const cf = (await resolveInfraConfig(
             userId,
             cfConfig.id,
-            JSON.parse(cfConfig.config) as Record<string, unknown>,
+            parseInfraConfig(cfConfig.config),
           )) as { apiToken?: string; zoneId?: string };
           if (cf.apiToken && cf.zoneId) {
             await deleteCloudflareDns(cf.apiToken, cf.zoneId, deployment.domain);

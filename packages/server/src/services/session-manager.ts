@@ -14,6 +14,7 @@ import { listCatalog } from "./packages/catalog.js";
 import { getSecretStore } from "./secrets/index.js";
 import { resolveInfraConfig } from "./secrets/helpers.js";
 import { resolveWorkspaceEnv } from "./secrets/workspace-env.js";
+import { parseInfraConfig } from "./infra-config.js";
 
 // Pinned to literal types so drizzle's inArray accepts them as values for
 // the provider column (SQLiteText with an enum data type).
@@ -51,7 +52,7 @@ async function buildAiProviderEnv(userId: string): Promise<Record<string, string
   for (const row of rows) {
     let cfg: Record<string, unknown>;
     try {
-      const metadata = JSON.parse(row.config) as Record<string, unknown>;
+      const metadata = parseInfraConfig(row.config);
       cfg = await resolveInfraConfig(userId, row.id, metadata);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

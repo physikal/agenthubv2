@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.js";
 import { resolveInfraConfig } from "../secrets/helpers.js";
+import { parseInfraConfig } from "../infra-config.js";
 import { mintTokenForUser } from "./github-app.js";
 
 /**
@@ -58,7 +59,7 @@ export async function loadGitHubCreds(userId: string): Promise<GitHubCreds | nul
   const merged = (await resolveInfraConfig(
     userId,
     row.id,
-    JSON.parse(row.config) as Record<string, unknown>,
+    parseInfraConfig(row.config),
   )) as { pat?: string; owner?: string };
 
   if (!merged.pat || !merged.owner) return null;
