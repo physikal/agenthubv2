@@ -5,6 +5,7 @@ import type { SessionManager } from "../services/session-manager.js";
 import { authenticateToken } from "../middleware/auth.js";
 import { isOriginAllowed } from "../middleware/origin.js";
 import { terminalBuffers } from "./terminal-buffer.js";
+import { ttydCredential } from "./ttyd-auth.js";
 
 const TTYD_PORT = 7681;
 /** Drop frames past this point. Bursty ttyd output (e.g. `cat large.log`) could
@@ -95,11 +96,12 @@ function handleBrowserConnection(
   }
 
   const ttydUrl = `ws://${session.workspaceIp}:${String(TTYD_PORT)}/ws`;
-  const ttydWs = new WebSocket(ttydUrl, ["tty"]);
+  const cred = ttydCredential(session.agentToken ?? "");
+  const ttydWs = new WebSocket(ttydUrl, ["tty"], { headers: { Authorization: `Basic ${cred}` } });
 
   ttydWs.on("open", () => {
     console.log(`[ws] ttyd connected for session ${sessionId}`);
-    ttydWs.send(JSON.stringify({ AuthToken: "" }));
+    ttydWs.send(JSON.stringify({ AuthToken: cred }));
     sessionManager.startTerminal(sessionId);
   });
 

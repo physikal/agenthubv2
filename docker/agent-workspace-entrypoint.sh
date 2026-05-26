@@ -21,6 +21,11 @@ set -euo pipefail
 AGENT_PORT="${AGENT_PORT:-9876}"
 TTYD_PORT="${TTYD_PORT:-7681}"
 
+if [ -z "${AGENT_TOKEN:-}" ]; then
+  echo "[entrypoint] FATAL: AGENT_TOKEN is empty; refusing to start an unauthenticated terminal" >&2
+  exit 1
+fi
+
 # Fresh volume? /home/coder will be root-owned on first boot — fix it so the
 # coder user can write. This is safe on subsequent boots because chown -R on
 # an already-correct tree is a no-op.
@@ -58,6 +63,7 @@ EOF
 # keep whatever directory the user cd'd to. Parent shell's cwd is not
 # touched, so the agent daemon below still execs from the original cwd.
 ( cd /home/coder && exec sudo -u coder /usr/local/bin/ttyd \
+  -c "agenthub:${AGENT_TOKEN}" \
   -W \
   -p "${TTYD_PORT}" \
   -t 'titleFixed=AgentHub' \
