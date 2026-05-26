@@ -36,6 +36,6 @@
     "@types/react": "18.3.12",
     "tsx": "4.19.4",
     "typescript": "5.8.3",
-    "vitest": "2.1.8"
+    "vitest": "4.1.7"
   }
 }
