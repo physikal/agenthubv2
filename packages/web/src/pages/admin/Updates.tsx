@@ -1,7 +1,7 @@
 import { AgentHubPanel } from "../../components/updates/AgentHubPanel.tsx";
 import { ImagePinsTable } from "../../components/updates/ImagePinsTable.tsx";
 
-export function UpdatesPage(): JSX.Element {
+export function UpdatesPage() {
   return (
     <div className="flex-1 overflow-auto p-6">
       <div className="mb-6">
