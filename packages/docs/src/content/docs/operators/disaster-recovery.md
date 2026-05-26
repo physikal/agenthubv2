@@ -57,7 +57,7 @@ DNS + redo any external integrations that pointed at the old hostname.
 
 ### 2. Configure backup storage on the new VM
 
-Settings → Admin → Install Backup → enter the same B2 credentials +
+Admin → Platform Backup → enter the same B2 credentials +
 bucket + path prefix you used on the old VM. Click **Test connection**.
 Once green:
 
@@ -168,7 +168,7 @@ If you can still log in to your old install:
 
 ```bash
 # Reveal the B2 application key (admin-only, gated by AgentHub password):
-# Settings → Admin → Install Backup → B2 Configuration → Reveal
+# Admin → Platform Backup → B2 Configuration → Reveal
 ```
 
 If you can't log in to the old install but have shell on it:

@@ -59,9 +59,9 @@ The card also surfaces a **migration banner** when your install was created on a
 
 See [Access modes](/docs/operators/access-modes/) for the lan-vs-public choice.
 
-## Install Backup (admin only)
+## Platform Backup (admin only)
 
-The **Install Backup** card under Admin lets admins configure where install-state bundles get pushed (Backblaze B2 or any S3-compatible: Cloudflare R2, MinIO, Wasabi, Storj, AWS S3), trigger one-off backups, view history, and run dry-run + apply restores.
+The **Platform Backup** page under Admin lets admins configure where install-state bundles get pushed (Backblaze B2 or any S3-compatible: Cloudflare R2, MinIO, Wasabi, Storj, AWS S3), trigger one-off backups, view history, and run dry-run + apply restores.
 
 - **B2 Configuration** — paste your Key ID, Application Key, bucket name, and path prefix. Click **Test connection** to confirm rclone can reach the bucket.
 - **Retention** — keep the N most recent bundles; older ones are pruned from both local and remote storage after each successful run. Default: 10.

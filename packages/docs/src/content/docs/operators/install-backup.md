@@ -10,7 +10,12 @@ Operator-scoped backup and restore of the three state components that make up an
 - Infisical Postgres dump — all provider secrets (Cloudflare tokens, B2 keys, DO tokens, etc.)
 
 **Workspace files are not included.** Per-user workspace content is backed up separately via the
-workspace backup feature (Settings → Backups). This backup covers the install state only.
+workspace backup feature (the **Workspace Backups** page). This backup covers the install state only.
+
+:::note
+In the web UI this feature is the **Platform Backup** admin page; from the host it's the
+`agenthub backup-install` / `restore-install` CLI verbs. Same code paths, two front doors.
+:::
 
 ---
 
@@ -21,7 +26,7 @@ a `manifest.json` (source domain, git SHA, timestamp, trigger) plus the three st
 above. Bundles can be stored locally at `/data/install-backups/` and/or pushed to Backblaze B2.
 
 The B2 destination is independent of the per-user B2 backup config — it uses a separate key/bucket
-configured in Settings → Admin → Install Backup.
+configured in Admin → Platform Backup.
 
 ---
 
@@ -36,7 +41,7 @@ also works — Cloudflare R2, MinIO, Wasabi, Storj, AWS S3 itself. Pick one:
 
 1. In your B2 account, create a bucket (e.g. `mycompany-agenthub-installs`).
 2. Create an application key with **Read and Write** access to that bucket.
-3. AgentHub: Settings → Admin → Install Backup → B2 Configuration.
+3. AgentHub: Admin → Platform Backup → B2 Configuration.
 4. Fill in Key ID, Application Key, bucket name, and path prefix (default: `installs/`).
 5. Click **Test connection**.
 
@@ -79,7 +84,7 @@ Set retention to 0 to disable automatic pruning.
 
 ### Web UI
 
-Settings → Admin → Install Backup → **Run backup now**.
+Admin → Platform Backup → **Run backup now**.
 
 The button opens a log pane streaming progress via SSE. When the run completes you will see:
 
@@ -189,7 +194,7 @@ does not require the live server to be healthy.
 
 ## Restore from the web UI
 
-Settings → Admin → Install Backup → Restore section.
+Admin → Platform Backup → Restore section.
 
 Choose source (history or B2 timestamp), click **Dry-run validate** to see the manifest and any
 conflicts, type the source domain to confirm, then click **Restore**. Progress streams in the log
@@ -244,7 +249,7 @@ use the Backblaze console or `rclone ls b2:<bucket>/installs/` to list them.
 ### "B2 not configured" on run
 
 The run endpoint returns 400 if B2 is not configured and `noB2` was not passed. Either configure
-B2 in Settings → Admin → Install Backup, or use `--no-b2` for a local-only backup.
+B2 in Admin → Platform Backup, or use `--no-b2` for a local-only backup.
 
 ### rclone auth failure
 

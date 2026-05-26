@@ -1,20 +1,19 @@
 ---
-title: Backups
+title: Workspace Backups
 description: Snapshot /home/coder to Backblaze B2 and restore on demand.
 ---
 
-**Backups** is a simple page for shipping `/home/coder` from your active session to a Backblaze B2 bucket and pulling it back on demand. It's the per-user, in-session backup surface — you set up the B2 credentials once on the [Integrations page](/docs/web-ui/integrations/), and this page is the button to run the backup.
+**Workspace Backups** is the page for shipping `/home/coder` from your active session to a Backblaze B2 bucket and pulling it back on demand. You set up the B2 credentials once on the [Integrations page](/docs/web-ui/integrations/), and this page is the button to run the backup. Regular users see their own workspace; admins get an all-users view (pick any user, restore any volume).
 
-:::tip[Three backup scopes]
-AgentHub has three independent backup paths. Pick the one that matches what you're protecting:
+:::tip[Two backup surfaces]
+AgentHub has two backup surfaces in the web UI, each with a CLI equivalent. Pick the one that matches what you're protecting:
 
 | Scope | Surface | Use case |
 |---|---|---|
-| **Per-user, in-session** | **This page** (Backups) | "I want to save my current shell's files to my own B2 bucket." Runs inside the active session via the agent daemon. |
-| **Operator, install state** | Settings → Admin → Install Backup, or `agenthub backup-install` | "I want to back up the platform itself — users, secrets, configs — for disaster recovery." Bundles `compose/.env` + SQLite + Infisical Postgres. |
-| **Operator, workspace volume** | `agenthub backup-workspace --user <name>` | "I want to snapshot a user's `/home/coder` from outside their session (no session required)." Operator-side counterpart to this page. |
+| **Workspace volumes** (`/home/coder`) | **Workspace Backups** (this page) — your own; admins can target any user. CLI: `agenthub backup-workspace`. | "Save a user's files." Per-user runs go through the active session's agent daemon; the admin CLI runs from the host with no session required. |
+| **Platform / install state** | **Platform Backup** (admin), or `agenthub backup-install`. | "Back up the platform itself — users, secrets, configs — for disaster recovery." Bundles `compose/.env` + SQLite + Infisical Postgres. |
 
-Same operator can use all three. See [Install Backup](/docs/operators/install-backup/), [Workspace Backup](/docs/operators/workspace-backup/), and [Disaster Recovery](/docs/operators/disaster-recovery/) for the operator-scope flows.
+See [Install Backup](/docs/operators/install-backup/), [Workspace Backup](/docs/operators/workspace-backup/), and [Disaster Recovery](/docs/operators/disaster-recovery/) for the operator-scope flows.
 :::
 
 ## Prerequisites
@@ -71,4 +70,4 @@ The cost is the "requires an active session" constraint. If that bites you, star
 
 ## What about AgentHub's own data?
 
-This page backs up user home directories from inside the session. For the platform itself (users, secrets, configs), admins should use the **Install Backup** card under Settings → Admin, or the `agenthub backup-install` CLI verb. See [Data & volumes](/docs/operators/data/) and [Install Backup](/docs/operators/install-backup/).
+This page backs up user home directories from inside the session. For the platform itself (users, secrets, configs), admins should use the **Platform Backup** admin page, or the `agenthub backup-install` CLI verb. See [Data & volumes](/docs/operators/data/) and [Install Backup](/docs/operators/install-backup/).
