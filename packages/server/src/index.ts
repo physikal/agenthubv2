@@ -34,8 +34,8 @@ import { dockerRunningDigest } from "./services/images/manager.js";
 import { ImagePoller } from "./services/images/poller.js";
 import { DockerHubClient } from "./services/images/registry-client.js";
 import { integrationsAgentsRoutes } from "./routes/integrations-agents.js";
-import { getCookie } from "hono/cookie";
-import { ALLOWED_ORIGINS, isOriginAllowed } from "./middleware/origin.js";
+import { ALLOWED_ORIGINS } from "./middleware/origin.js";
+import { csrfProtection } from "./middleware/csrf.js";
 import { setupTerminalProxy } from "./ws/terminal-proxy.js";
 import { setupPreviewProxy } from "./ws/preview-proxy.js";
 import { previewRoutes } from "./routes/preview.js";
@@ -90,30 +90,7 @@ app.use(
   cors({ origin: [...ALLOWED_ORIGINS], credentials: true }),
 );
 
-// CSRF protection: require a trusted Origin on state-changing requests.
-// See isOriginAllowed for the policy (explicit allowlist OR same-origin).
-app.use("/api/*", async (c, next) => {
-  const method = c.req.method;
-  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
-  if (c.req.header("Authorization")?.startsWith("AgentToken ")) return next();
-
-  if (!isOriginAllowed(c.req.header("Origin"), c.req.header("Host"))) {
-    return c.json({ error: "Invalid origin" }, 403);
-  }
-
-  // Double-submit CSRF: only when the request rides on the session cookie (the
-  // CSRF-vulnerable case). Login/logout/webhook/agent carry no session cookie
-  // and are naturally exempt.
-  if (getCookie(c, "session_token")) {
-    const header = c.req.header("X-CSRF-Token");
-    const cookie = getCookie(c, "csrf_token");
-    if (!cookie || !header || header !== cookie) {
-      return c.json({ error: "CSRF token missing or invalid" }, 403);
-    }
-  }
-
-  return next();
-});
+app.use("/api/*", csrfProtection);
 
 // --- /api/auth (login/logout public; /me + /change-password auth-protected inside authRoutes) ---
 app.route("/api/auth", authRoutes());
