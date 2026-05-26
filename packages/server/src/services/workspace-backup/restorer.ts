@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { dirname } from "node:path";
+import { assertSafeWorkspaceTarListing } from "./tar-safe.js";
 import {
   dockerVolumeCreate,
   dockerVolumeExists,
@@ -62,6 +63,16 @@ export async function restoreWorkspace(opts: RestoreOptions): Promise<{ extracte
   if (!opts.bundlePath.startsWith("/data/")) {
     throw new Error(`restorer bundlePath must be under /data/, got ${opts.bundlePath}`);
   }
+
+  // Pre-flight bundle entries (defense-in-depth) — the server image has GNU tar
+  // + zstd and can read the bundle directly from /data. Rejects path/symlink
+  // escapes before the sidecar extracts. maxBuffer is generous for big listings.
+  const listing = execFileSync("tar", ["--zstd", "-tvf", opts.bundlePath], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  assertSafeWorkspaceTarListing(listing);
+
   const dataVol = await getDataVolumeName();
   const filename = basename(opts.bundlePath);
   const sidecarDir = dirname(opts.bundlePath).replace(/^\/data\//, "/data-mount/");
@@ -89,7 +100,7 @@ export async function restoreWorkspace(opts: RestoreOptions): Promise<{ extracte
           // Exclude both forms ("./X" and "X") — the bundler appends the
           // manifest first via `tar c X` (no ./) then the volume contents
           // via `tar -rf -C /src .` (with ./). Belt-and-braces.
-          'zstd -dc "$SIDECAR_DIR/$BUNDLE_FILENAME" | tar x -C /dst --exclude=./agenthub-workspace-manifest.json --exclude=agenthub-workspace-manifest.json',
+          'zstd -dc "$SIDECAR_DIR/$BUNDLE_FILENAME" | tar x -C /dst --no-same-owner --exclude=./agenthub-workspace-manifest.json --exclude=agenthub-workspace-manifest.json',
         ].join(" && "),
       ],
       { timeout: 1800_000, maxBuffer: 16 * 1024 * 1024 },

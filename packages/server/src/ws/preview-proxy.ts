@@ -36,6 +36,14 @@ export function setupPreviewProxy(
       return;
     }
 
+    // Gate must-change-password users out of existing active sessions —
+    // mirrors requirePasswordChanged on the HTTP /api/* surface.
+    if (user.mustChangePassword) {
+      console.log(`[preview-ws] rejected upgrade for ${sessionId}: password change required`);
+      socket.destroy();
+      return;
+    }
+
     const session = sessionManager.getSession(sessionId);
     if (!session) {
       socket.destroy();

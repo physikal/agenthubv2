@@ -9,6 +9,7 @@ import {
 } from "./package-ops.js";
 import type { AuthInbound, AuthOutbound } from "./auth/protocol.js";
 import type { PackagesInbound, PackagesOutbound } from "./packages-protocol.js";
+import { safeEqual } from "./auth/safe-compare.js";
 
 export interface AgentConfig {
   port: number;
@@ -64,7 +65,7 @@ export class AgentServer {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const token = url.searchParams.get("token");
 
-    if (token !== this.authToken) {
+    if (!token || !safeEqual(token, this.authToken)) {
       ws.close(4001, "Unauthorized");
       return;
     }

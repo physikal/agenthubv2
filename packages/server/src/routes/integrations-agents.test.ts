@@ -27,7 +27,7 @@ describe("integrations-agents routes", () => {
     // reorder handlers; mounting via .route() does.
     const wrapper = new Hono<{ Variables: { user: AuthUser } }>();
     wrapper.use("*", async (c, next) => {
-      c.set("user", { id: "test-user", username: "tester", role: "user" });
+      c.set("user", { id: "test-user", username: "tester", role: "user", mustChangePassword: false });
       return next();
     });
     wrapper.route("/", agentsApp);

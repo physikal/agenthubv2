@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   getHealth,
   accessTest,
+  csrfToken,
   type TlsHealthResponse,
 } from "../../lib/api.js";
 import { ReconfigureAccessModal } from "./ReconfigureAccessModal.js";
@@ -77,7 +78,7 @@ export const AccessCard: React.FC = () => {
     // branch above), so tls.resolver will always be a valid publicTlsMode here.
     const res = await fetch("/api/admin/access/renew", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
       credentials: "include",
       body: JSON.stringify({ publicTlsMode: tls!.resolver }),
     });

@@ -30,15 +30,17 @@ export function computeConflicts(state: ConflictInputs): ConflictReport {
     });
   }
   if (
-    state.secretCount > 0 &&
+    state.currentEnvEncryptionKey !== "" &&
+    state.bundleEnvEncryptionKey !== "" &&
     state.currentEnvEncryptionKey !== state.bundleEnvEncryptionKey
   ) {
     conflicts.push({
       kind: "encryption-key-mismatch",
       detail:
         "INFISICAL_ENCRYPTION_KEY in bundle differs from current install. " +
-        "Restoring would leave existing Infisical secrets undecryptable. " +
-        "Use --force only if you're certain.",
+        "Restoring would leave existing Infisical secrets undecryptable and " +
+        "replaces all users/admin credentials with the bundle's. " +
+        "Use --force only if you trust this bundle's origin.",
     });
   }
 

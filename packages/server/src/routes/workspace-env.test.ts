@@ -32,7 +32,7 @@ beforeEach(() => {
 function makeApp(): Hono<{ Variables: { user: AuthUser } }> {
   const wrapper = new Hono<{ Variables: { user: AuthUser } }>();
   wrapper.use("*", async (c, next) => {
-    c.set("user", { id: "user-1", username: "tester", role: "user" });
+    c.set("user", { id: "user-1", username: "tester", role: "user", mustChangePassword: false });
     return next();
   });
   wrapper.route("/", workspaceEnvRoutes());

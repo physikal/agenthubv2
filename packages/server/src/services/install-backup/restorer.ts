@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, copyFileSync, existsSync, rmSync, createRead
 import { tmpdir } from "os";
 import { join } from "path";
 import { randomUUID } from "crypto";
+import { assertSafeTarEntries } from "./tar-safe.js";
 import { parseManifest } from "./manifest.js";
 import { computeConflicts } from "./conflict.js";
 import type { BundleManifest, ConflictReport, RestoreSource, B2Config } from "./types.js";
@@ -72,6 +73,7 @@ export async function resolveSource(
 }
 
 export async function extractAndValidate(bundlePath: string): Promise<ResolvedBundle> {
+  assertSafeTarEntries(bundlePath);
   const stagingDir = mkdtempSync(join(tmpdir(), `restore-staging-${randomUUID()}-`));
 
   await new Promise<void>((resolve, reject) => {

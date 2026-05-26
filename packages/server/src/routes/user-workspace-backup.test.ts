@@ -20,7 +20,7 @@ import { userWorkspaceBackupRoutes } from "./user-workspace-backup.js";
 
 function appAs(userId: string) {
   const outer = new Hono<{ Variables: { user: AuthUser } }>();
-  outer.use("*", async (c, next) => { c.set("user", { id: userId, username: "me", role: "user" }); await next(); });
+  outer.use("*", async (c, next) => { c.set("user", { id: userId, username: "me", role: "user", mustChangePassword: false }); await next(); });
   outer.route("/", userWorkspaceBackupRoutes());
   return outer;
 }

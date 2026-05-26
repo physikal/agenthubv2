@@ -17,7 +17,7 @@ import { agentGithubRoutes } from "./routes/agent-github.js";
 import { packagesRoutes } from "./routes/packages.js";
 import { PackageManager } from "./services/packages/manager.js";
 import { VersionPoller } from "./services/packages/poller.js";
-import { authMiddleware, adminMiddleware, agentAuthMiddleware } from "./middleware/auth.js";
+import { authMiddleware, adminMiddleware, agentAuthMiddleware, requirePasswordChanged } from "./middleware/auth.js";
 import { githubAppManifestRoutes } from "./routes/github-app-manifest.js";
 import {
   githubIntegrationRoutes,
@@ -34,6 +34,7 @@ import { dockerRunningDigest } from "./services/images/manager.js";
 import { ImagePoller } from "./services/images/poller.js";
 import { DockerHubClient } from "./services/images/registry-client.js";
 import { integrationsAgentsRoutes } from "./routes/integrations-agents.js";
+import { getCookie } from "hono/cookie";
 import { ALLOWED_ORIGINS, isOriginAllowed } from "./middleware/origin.js";
 import { setupTerminalProxy } from "./ws/terminal-proxy.js";
 import { setupPreviewProxy } from "./ws/preview-proxy.js";
@@ -99,6 +100,18 @@ app.use("/api/*", async (c, next) => {
   if (!isOriginAllowed(c.req.header("Origin"), c.req.header("Host"))) {
     return c.json({ error: "Invalid origin" }, 403);
   }
+
+  // Double-submit CSRF: only when the request rides on the session cookie (the
+  // CSRF-vulnerable case). Login/logout/webhook/agent carry no session cookie
+  // and are naturally exempt.
+  if (getCookie(c, "session_token")) {
+    const header = c.req.header("X-CSRF-Token");
+    const cookie = getCookie(c, "csrf_token");
+    if (!cookie || !header || header !== cookie) {
+      return c.json({ error: "CSRF token missing or invalid" }, 403);
+    }
+  }
+
   return next();
 });
 
@@ -168,6 +181,11 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path.startsWith("/api/agent/")) return next();
   if (c.req.path === "/api/integrations/github/webhook") return next();
   return (authMiddleware as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
+});
+app.use("/api/*", async (c, next) => {
+  if (c.req.path.startsWith("/api/agent/")) return next();
+  if (c.req.path === "/api/integrations/github/webhook") return next();
+  return (requirePasswordChanged as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
 });
 app.route("/api/sessions", sessionsRoutes(sessionManager));
 app.route("/api/sessions", previewRoutes(sessionManager));

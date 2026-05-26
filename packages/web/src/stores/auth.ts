@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { csrfToken } from "../lib/api.js";
 
 export interface AuthUser {
   id: string;
@@ -60,6 +61,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
     await fetch("/api/auth/logout", {
       method: "POST",
       credentials: "include",
+      headers: { "X-CSRF-Token": csrfToken() },
     });
     set({ user: null });
   },
