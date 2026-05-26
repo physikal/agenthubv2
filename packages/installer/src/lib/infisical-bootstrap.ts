@@ -233,14 +233,15 @@ function npmInstallCli(prefix: string, log: (line: string) => void): Promise<voi
 }
 
 /** Run `infisical bootstrap ...` against the installed binary, parse JSON. */
-async function runInfisicalBootstrap(
-  binPath: string,
-  baseUrl: string,
-  email: string,
-  password: string,
-  orgName: string,
-  log: (line: string) => void,
-): Promise<CliBootstrapOutput> {
+async function runInfisicalBootstrap(opts: {
+  binPath: string;
+  baseUrl: string;
+  email: string;
+  password: string;
+  orgName: string;
+  log: (line: string) => void;
+}): Promise<CliBootstrapOutput> {
+  const { binPath, baseUrl, email, password, orgName, log } = opts;
   return new Promise((resolve, reject) => {
     const args = [
       "bootstrap",
@@ -525,14 +526,14 @@ export async function bootstrapInfisical(
   const cliBin = await ensureInfisicalCli(log);
 
   log("[infisical] running `infisical bootstrap`…");
-  const out = await runInfisicalBootstrap(
-    cliBin,
-    input.baseUrl,
-    input.adminEmail,
-    adminPassword,
-    input.orgName,
+  const out = await runInfisicalBootstrap({
+    binPath: cliBin,
+    baseUrl: input.baseUrl,
+    email: input.adminEmail,
+    password: adminPassword,
+    orgName: input.orgName,
     log,
-  );
+  });
 
   const bearer = out.identity?.credentials?.token;
   const orgId = out.organization?.id;

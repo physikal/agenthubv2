@@ -72,14 +72,15 @@ function nextAvailableHostPort(infraId: string): number {
   return port;
 }
 
-function generateCompose(
-  name: string,
-  domain: string | undefined,
-  database: string,
-  dbPassword: string,
-  containerPort: number,
-  hostPort: number | undefined,
-): string {
+function generateCompose(opts: {
+  name: string;
+  domain: string | undefined;
+  database: string;
+  dbPassword: string;
+  containerPort: number;
+  hostPort: number | undefined;
+}): string {
+  const { name, domain, database, dbPassword, containerPort, hostPort } = opts;
   const lines: string[] = ["services:", "  app:", "    build: .", "    restart: unless-stopped"];
 
   if (domain) {
@@ -469,7 +470,7 @@ export const sshComposeDriver: DeploymentDriver = {
               : (input.existingHostPort ?? nextAvailableHostPort(input.infraId));
 
             updateDeployment(deployId, { statusDetail: "Generating compose config..." });
-            compose = generateCompose(input.name, input.domain, database, dbPassword, containerPort, hostPort);
+            compose = generateCompose({ name: input.name, domain: input.domain, database, dbPassword, containerPort, hostPort });
             await sshWriteFile(hostIp, `${appDir}/docker-compose.yml`, compose);
 
             updateDeployment(deployId, { statusDetail: "Building Docker image..." });
