@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, beforeAll, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import { hashSync } from "bcryptjs";
+import { Hono } from "hono";
 import { cookieSecureFromPublicUrl } from "./auth-cookie.js";
 import { authRoutes } from "./auth.js";
 import { db, schema, initDb } from "../db/index.js";
+import { authMiddleware, requirePasswordChanged } from "../middleware/auth.js";
 
 describe("cookieSecureFromPublicUrl", () => {
   beforeEach(() => {
@@ -52,6 +55,63 @@ describe("force password change on first login", () => {
       .where(eq(schema.users.username, "admin"))
       .get();
     expect(admin?.mustChangePassword).toBe(true);
+  });
+
+  /**
+   * Build a minimal composed app that mirrors the index.ts middleware chain:
+   *  - /api/auth mounts before the global auth gate (public login/logout)
+   *  - authMiddleware guards /api/*
+   *  - requirePasswordChanged gates /api/* after auth
+   *  - /api/protected is a trivial echo route representing any protected endpoint
+   */
+  function makeComposedApp() {
+    const composed = new Hono();
+    composed.route("/api/auth", authRoutes());
+    composed.use("/api/*", async (c, next) => {
+      return (authMiddleware as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
+    });
+    composed.use("/api/*", async (c, next) => {
+      return (requirePasswordChanged as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
+    });
+    composed.get("/api/protected", (c) => c.json({ ok: true }));
+    return composed;
+  }
+
+  it("blocks protected API calls until password is changed, allows auth endpoints", async () => {
+    const composed = makeComposedApp();
+
+    const login = await composed.request("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: ADMIN_PW }),
+    });
+    expect(login.status).toBe(200);
+    expect((await login.json() as { mustChangePassword: boolean }).mustChangePassword).toBe(true);
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const protectedRes = await composed.request("/api/protected", { headers: { cookie } });
+    expect(protectedRes.status).toBe(403);
+    expect((await protectedRes.json() as { error: string }).error).toMatch(/password change required/i);
+
+    const me = await composed.request("/api/auth/me", { headers: { cookie } });
+    expect(me.status).toBe(200);
+
+    const change = await composed.request("/api/auth/change-password", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ currentPassword: ADMIN_PW, newPassword: "newpw-123456" }),
+    });
+    expect(change.status).toBe(200);
+
+    const protectedRes2 = await composed.request("/api/protected", { headers: { cookie } });
+    expect(protectedRes2.status).toBe(200);
+
+    // Restore admin state so subsequent tests in this describe block can still
+    // log in with the original ADMIN_PW.
+    db.update(schema.users)
+      .set({ passwordHash: hashSync(ADMIN_PW, 12), mustChangePassword: true })
+      .where(eq(schema.users.username, "admin"))
+      .run();
   });
 
   it("login surfaces the flag; change-password clears it", async () => {

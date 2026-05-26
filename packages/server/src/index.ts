@@ -17,7 +17,7 @@ import { agentGithubRoutes } from "./routes/agent-github.js";
 import { packagesRoutes } from "./routes/packages.js";
 import { PackageManager } from "./services/packages/manager.js";
 import { VersionPoller } from "./services/packages/poller.js";
-import { authMiddleware, adminMiddleware, agentAuthMiddleware } from "./middleware/auth.js";
+import { authMiddleware, adminMiddleware, agentAuthMiddleware, requirePasswordChanged } from "./middleware/auth.js";
 import { githubAppManifestRoutes } from "./routes/github-app-manifest.js";
 import {
   githubIntegrationRoutes,
@@ -168,6 +168,10 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path.startsWith("/api/agent/")) return next();
   if (c.req.path === "/api/integrations/github/webhook") return next();
   return (authMiddleware as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
+});
+app.use("/api/*", async (c, next) => {
+  if (c.req.path.startsWith("/api/agent/")) return next();
+  return (requirePasswordChanged as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(c, next);
 });
 app.route("/api/sessions", sessionsRoutes(sessionManager));
 app.route("/api/sessions", previewRoutes(sessionManager));

@@ -7,6 +7,7 @@ export interface AuthUser {
   id: string;
   username: string;
   role: string;
+  mustChangePassword: boolean;
 }
 
 /**
@@ -34,6 +35,7 @@ export const authMiddleware = createMiddleware<{
       expiresAt: schema.sessionTokens.expiresAt,
       username: schema.users.username,
       role: schema.users.role,
+      mustChangePassword: schema.users.mustChangePassword,
     })
     .from(schema.sessionTokens)
     .innerJoin(schema.users, eq(schema.sessionTokens.userId, schema.users.id))
@@ -52,7 +54,12 @@ export const authMiddleware = createMiddleware<{
     return c.json({ error: "Session expired" }, 401);
   }
 
-  c.set("user", { id: row.userId, username: row.username, role: row.role });
+  c.set("user", {
+    id: row.userId,
+    username: row.username,
+    role: row.role,
+    mustChangePassword: row.mustChangePassword,
+  });
   await next();
 });
 
@@ -104,11 +111,30 @@ export const agentAuthMiddleware = createMiddleware<{
     return c.json({ error: "Invalid agent token" }, 401);
   }
 
-  c.set("user", { id: sess.userId, username: sess.username, role: sess.role });
+  c.set("user", {
+    id: sess.userId,
+    username: sess.username,
+    role: sess.role,
+    mustChangePassword: false,
+  });
   c.set("agentSession", {
     sessionId: sess.sessionId,
     workspaceId: sess.workspaceId,
   });
+  await next();
+});
+
+/**
+ * Refuse protected API access while the user still owes a first-login
+ * password change. Mounted on `/api/*` AFTER `authMiddleware`. `/api/auth/*`
+ * (login/logout/me/change-password) is mounted earlier and is exempt.
+ */
+export const requirePasswordChanged = createMiddleware<{
+  Variables: { user: AuthUser };
+}>(async (c, next) => {
+  if (c.get("user")?.mustChangePassword) {
+    return c.json({ error: "password change required" }, 403);
+  }
   await next();
 });
 
@@ -126,6 +152,7 @@ export function authenticateToken(cookieHeader: string | undefined): AuthUser | 
       expiresAt: schema.sessionTokens.expiresAt,
       username: schema.users.username,
       role: schema.users.role,
+      mustChangePassword: schema.users.mustChangePassword,
     })
     .from(schema.sessionTokens)
     .innerJoin(schema.users, eq(schema.sessionTokens.userId, schema.users.id))
@@ -136,5 +163,10 @@ export function authenticateToken(cookieHeader: string | undefined): AuthUser | 
   if (!row) return null;
   if (row.expiresAt && row.expiresAt.getTime() < Date.now()) return null;
 
-  return { id: row.userId, username: row.username, role: row.role };
+  return {
+    id: row.userId,
+    username: row.username,
+    role: row.role,
+    mustChangePassword: row.mustChangePassword,
+  };
 }
