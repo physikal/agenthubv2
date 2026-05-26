@@ -1,9 +1,9 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
-import type { SessionManager } from "../services/session-manager.js";
-import { authenticateToken } from "../middleware/auth.js";
-import { isOriginAllowed } from "../middleware/origin.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import { authenticateToken } from "@/middleware/auth.js";
+import { isOriginAllowed } from "@/middleware/origin.js";
 
 const PATH_PATTERN = /^\/api\/sessions\/([^/]+)\/preview\/port\/(\d+)(\/.*)?$/;
 const BACKPRESSURE_BYTES = 1_000_000;

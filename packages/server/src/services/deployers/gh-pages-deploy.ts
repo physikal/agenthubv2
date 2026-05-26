@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import {
   disablePages,
   enablePages,
   latestPagesBuild,
-} from "../providers/github.js";
-import { requireGitHubCreds } from "../providers/github-pages.js";
-import { DeployError } from "../deploy-error.js";
+} from "@/services/providers/github.js";
+import { requireGitHubCreds } from "@/services/providers/github-pages.js";
+import { DeployError } from "@/services/deploy-error.js";
 import { updateDeployment as updateStatus } from "./db.js";
 
 /**

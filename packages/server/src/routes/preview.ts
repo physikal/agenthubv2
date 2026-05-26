@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
-import type { SessionManager } from "../services/session-manager.js";
-import type { AuthUser } from "../middleware/auth.js";
+import type { SessionManager } from "@/services/session-manager.js";
+import type { AuthUser } from "@/middleware/auth.js";
 
 const AGENT_FILE_SERVER_PORT = 9877;
 

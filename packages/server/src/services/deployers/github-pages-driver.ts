@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import { introspectGitRepo } from "../git-introspect.js";
-import { DeployError } from "../deploy-error.js";
+import { db, schema } from "@/db/index.js";
+import { introspectGitRepo } from "@/services/git-introspect.js";
+import { DeployError } from "@/services/deploy-error.js";
 import {
   ghPagesDeploy,
   ghPagesDestroy,

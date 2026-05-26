@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
+import { db, schema } from "@/db/index.js";
 import { DeployError } from "./deploy-error.js";
 import { getDeploymentDriver } from "./deployers/registry.js";
 import type { DeployInput, DeployResult } from "./deployers/driver.js";
-import type { AgentSessionContext } from "../middleware/auth.js";
+import type { AgentSessionContext } from "@/middleware/auth.js";
 
 export type { DeployInput, DeployResult } from "./deployers/driver.js";
 

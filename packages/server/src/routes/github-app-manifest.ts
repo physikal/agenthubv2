@@ -3,12 +3,12 @@ import { Hono } from "hono";
 import { lte } from "drizzle-orm";
 import { eq } from "drizzle-orm";
 
-import { db, schema } from "../db/index.js";
-import type { AuthUser } from "../middleware/auth.js";
+import { db, schema } from "@/db/index.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import {
   upsertGithubAppConfig,
   isGithubAppRegistered,
-} from "../services/providers/github-app.js";
+} from "@/services/providers/github-app.js";
 import { buildManifest, validateOrigin } from "./github-app-manifest-builder.js";
 
 /**

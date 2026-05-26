@@ -1,7 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { getCookie } from "hono/cookie";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
+import { db, schema } from "@/db/index.js";
 
 export interface AuthUser {
   id: string;

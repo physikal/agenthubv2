@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import type { AuthUser } from "../middleware/auth.js";
-import type { PackageManager } from "../services/packages/manager.js";
-import { listCatalog } from "../services/packages/catalog.js";
+import type { AuthUser } from "@/middleware/auth.js";
+import type { PackageManager } from "@/services/packages/manager.js";
+import { listCatalog } from "@/services/packages/catalog.js";
 
 /**
  * Packages page routes. The agent inside the user's active workspace is

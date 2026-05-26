@@ -13,7 +13,7 @@
  *   github.com/Dokploy/dokploy/blob/canary/apps/dokploy/server/api/routers/domain.ts
  *   github.com/Dokploy/dokploy/blob/canary/packages/server/src/db/schema/domain.ts
  */
-import { DeployError } from "../deploy-error.js";
+import { DeployError } from "@/services/deploy-error.js";
 import { type DokployConfig, dokployRequest } from "./dokploy-api.js";
 
 export type DokployCertificateType = "letsencrypt" | "none" | "custom";

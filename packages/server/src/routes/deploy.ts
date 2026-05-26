@@ -1,27 +1,27 @@
 import { Hono } from "hono";
 import { eq, and, not } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
-import type { AgentSessionContext, AuthUser } from "../middleware/auth.js";
+import { db, schema } from "@/db/index.js";
+import type { AgentSessionContext, AuthUser } from "@/middleware/auth.js";
 import {
   deploy,
   getDeploymentLogs,
   restartDeployment,
   destroyDeployment,
-} from "../services/deployer.js";
-import { DeployError } from "../services/deploy-error.js";
+} from "@/services/deployer.js";
+import { DeployError } from "@/services/deploy-error.js";
 import {
   ensureGitHubPagesInfra,
   ensureLocalDockerInfra,
-} from "../services/local-docker-seed.js";
-import { resolveInfraConfig } from "../services/secrets/helpers.js";
+} from "@/services/local-docker-seed.js";
+import { resolveInfraConfig } from "@/services/secrets/helpers.js";
 import {
   resolveDokployConfig,
   resolvePublicHost,
   isLanOnlyHost,
-} from "../services/deployers/dokploy-api.js";
-import { lookupZoneName } from "../services/dns/cloudflare.js";
-import { resolveAgenthubHost } from "../services/public-host.js";
-import { parseInfraConfig } from "../services/infra-config.js";
+} from "@/services/deployers/dokploy-api.js";
+import { lookupZoneName } from "@/services/dns/cloudflare.js";
+import { resolveAgenthubHost } from "@/services/public-host.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
 
 interface DeployBody {
   name: string;

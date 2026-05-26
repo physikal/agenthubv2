@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { WorkspaceBackupRunInput } from "../services/workspace-backup/runner.js";
+import type { WorkspaceBackupRunInput } from "@/services/workspace-backup/runner.js";
 
 const { runWorkspaceBackup, runWorkspaceRestore } = vi.hoisted(() => ({
   runWorkspaceBackup: vi.fn<(input: WorkspaceBackupRunInput) => Promise<{ bundlePath: string; bytes: number; b2Path: null; manifest: object }>>(async () => ({ bundlePath: "/data/workspace-backups/u1/workspace-u1-2026-05-20T00-00-00-000Z.tar.zst", bytes: 10, b2Path: null, manifest: {} })),

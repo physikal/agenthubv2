@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 import type { WorkspaceTrigger } from "./types.js";
 
 type Kind = "save" | "restore";

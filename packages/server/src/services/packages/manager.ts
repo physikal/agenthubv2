@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import type { UserPackage, UserPackageStatus, PackageVersionCache } from "../../db/schema.js";
+import { db, schema } from "@/db/index.js";
+import type { UserPackage, UserPackageStatus, PackageVersionCache } from "@/db/schema.js";
 import type {
   PackageOpParams,
   PackageOpResult,
   SessionManager,
-} from "../session-manager.js";
+} from "@/services/session-manager.js";
 import { getPackage, listCatalog, type PackageManifest } from "./catalog.js";
 import { isNewer } from "./semver-cmp.js";
 

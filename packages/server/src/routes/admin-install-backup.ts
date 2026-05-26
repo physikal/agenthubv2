@@ -2,22 +2,22 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { createReadStream, existsSync, statSync } from "fs";
 import { Readable } from "stream";
-import { db, schema } from "../db/index.js";
+import { db, schema } from "@/db/index.js";
 import { eq, desc, sql } from "drizzle-orm";
 import {
   runBackup,
   loadB2Config,
   saveB2AppKey,
-} from "../services/install-backup/runner.js";
+} from "@/services/install-backup/runner.js";
 import {
   resolveSource,
   extractAndValidate,
   buildConflictReport,
   applyRestore,
-} from "../services/install-backup/restorer.js";
-import { b2List } from "../services/install-backup/b2-client.js";
-import type { RestoreSource } from "../services/install-backup/types.js";
-import type { AuthUser } from "../middleware/auth.js";
+} from "@/services/install-backup/restorer.js";
+import { b2List } from "@/services/install-backup/b2-client.js";
+import type { RestoreSource } from "@/services/install-backup/types.js";
+import type { AuthUser } from "@/middleware/auth.js";
 
 const MASK = "••••••••";
 

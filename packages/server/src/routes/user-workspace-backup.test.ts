@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { WorkspaceBackupRunInput } from "../services/workspace-backup/runner.js";
+import type { WorkspaceBackupRunInput } from "@/services/workspace-backup/runner.js";
 
 const { runWorkspaceBackup, runWorkspaceRestore } = vi.hoisted(() => ({
   runWorkspaceBackup:
@@ -15,7 +15,7 @@ vi.mock("../services/install-backup/runner.js", () => ({ loadB2Config: vi.fn(asy
 vi.mock("../services/workspace-backup/history.js", () => ({ listWorkspaceRuns: vi.fn(() => []) }));
 
 import { Hono } from "hono";
-import type { AuthUser } from "../middleware/auth.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import { userWorkspaceBackupRoutes } from "./user-workspace-backup.js";
 
 function appAs(userId: string) {

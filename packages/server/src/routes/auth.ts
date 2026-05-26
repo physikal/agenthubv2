@@ -4,8 +4,8 @@ import { Hono } from "hono";
 import { setCookie, getCookie, deleteCookie } from "hono/cookie";
 import { compareSync, hashSync } from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
-import { authMiddleware, type AuthUser } from "../middleware/auth.js";
+import { db, schema } from "@/db/index.js";
+import { authMiddleware, type AuthUser } from "@/middleware/auth.js";
 import { cookieSecureFromPublicUrl } from "./auth-cookie.js";
 
 export { cookieSecureFromPublicUrl };

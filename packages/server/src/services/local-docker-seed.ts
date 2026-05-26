@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
-import type { InfrastructureConfig } from "../db/schema.js";
+import { db, schema } from "@/db/index.js";
+import type { InfrastructureConfig } from "@/db/schema.js";
 
 /**
  * Lazy-seeded infra rows for targets that don't need user-entered

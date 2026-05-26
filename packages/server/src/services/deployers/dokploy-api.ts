@@ -1,5 +1,5 @@
-import { DeployError } from "../deploy-error.js";
-import { assertSafeProviderUrl, BlockedOutboundHostError } from "../ssrf-guard.js";
+import { DeployError } from "@/services/deploy-error.js";
+import { assertSafeProviderUrl, BlockedOutboundHostError } from "@/services/ssrf-guard.js";
 
 export interface DokployConfig {
   baseUrl: string;

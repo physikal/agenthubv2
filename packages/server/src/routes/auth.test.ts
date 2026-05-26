@@ -4,9 +4,9 @@ import { hashSync } from "bcryptjs";
 import { Hono } from "hono";
 import { cookieSecureFromPublicUrl } from "./auth-cookie.js";
 import { authRoutes } from "./auth.js";
-import { db, schema, initDb } from "../db/index.js";
-import { authMiddleware, requirePasswordChanged } from "../middleware/auth.js";
-import { csrfProtection } from "../middleware/csrf.js";
+import { db, schema, initDb } from "@/db/index.js";
+import { authMiddleware, requirePasswordChanged } from "@/middleware/auth.js";
+import { csrfProtection } from "@/middleware/csrf.js";
 
 describe("cookieSecureFromPublicUrl", () => {
   beforeEach(() => {

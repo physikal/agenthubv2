@@ -1,5 +1,5 @@
-import type { InfrastructureConfig, Deployment } from "../../db/schema.js";
-import type { AgentSessionContext } from "../../middleware/auth.js";
+import type { InfrastructureConfig, Deployment } from "@/db/schema.js";
+import type { AgentSessionContext } from "@/middleware/auth.js";
 
 /**
  * Inputs the top-level `deploy()` collects before dispatching to a driver.

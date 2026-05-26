@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { AuthUser } from "../middleware/auth.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import { workspaceEnvRoutes } from "./workspace-env.js";
 
 // Mock the underlying secret store so we don't hit Infisical from tests.
@@ -13,7 +13,7 @@ interface FakeStore {
 let fakeStore: FakeStore;
 
 vi.mock("../services/secrets/index.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../services/secrets/index.js")>();
+  const original = await importOriginal<typeof import("@/services/secrets/index.js")>();
   return {
     ...original,
     getSecretStore: () => fakeStore,

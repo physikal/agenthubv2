@@ -1,7 +1,7 @@
 import { readdirSync, unlinkSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import type { B2Config } from "../install-backup/types.js";
-import { b2List, b2Delete } from "../install-backup/b2-client.js";
+import type { B2Config } from "@/services/install-backup/types.js";
+import { b2List, b2Delete } from "@/services/install-backup/b2-client.js";
 import { parseBundleFilename } from "./manifest.js";
 
 /** Oldest-first list of bundle filenames to delete, keeping the newest

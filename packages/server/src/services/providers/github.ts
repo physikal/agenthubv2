@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import { resolveInfraConfig } from "../secrets/helpers.js";
-import { parseInfraConfig } from "../infra-config.js";
+import { db, schema } from "@/db/index.js";
+import { resolveInfraConfig } from "@/services/secrets/helpers.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
 import { mintTokenForUser } from "./github-app.js";
 
 /**

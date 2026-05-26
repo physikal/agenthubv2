@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { AuthUser } from "../middleware/auth.js";
-import { runWorkspaceBackup, runWorkspaceRestore } from "../services/workspace-backup/runner.js";
-import { listWorkspaceRuns } from "../services/workspace-backup/history.js";
-import { loadB2Config } from "../services/install-backup/runner.js";
+import type { AuthUser } from "@/middleware/auth.js";
+import { runWorkspaceBackup, runWorkspaceRestore } from "@/services/workspace-backup/runner.js";
+import { listWorkspaceRuns } from "@/services/workspace-backup/history.js";
+import { loadB2Config } from "@/services/install-backup/runner.js";
 
 const HOST_BACKUP_DIR = process.env["AGENTHUB_WORKSPACE_BACKUP_DIR"] ?? "/data/workspace-backups";
 const SAFE_FILE = /^workspace-[A-Za-z0-9_-]+\.tar\.zst$/;

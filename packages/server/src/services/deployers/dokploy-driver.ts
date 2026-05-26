@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
-import { resolveInfraConfig } from "../secrets/helpers.js";
-import { parseInfraConfig } from "../infra-config.js";
-import { introspectGitRepo } from "../git-introspect.js";
-import { DeployError } from "../deploy-error.js";
+import { db, schema } from "@/db/index.js";
+import { resolveInfraConfig } from "@/services/secrets/helpers.js";
+import { parseInfraConfig } from "@/services/infra-config.js";
+import { introspectGitRepo } from "@/services/git-introspect.js";
+import { DeployError } from "@/services/deploy-error.js";
 import {
   dokployDeploy,
   dokployLogs,

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.js";
+import { db, schema } from "@/db/index.js";
 
 /**
  * Patch a deployments row and bump `updatedAt`. The single source of truth

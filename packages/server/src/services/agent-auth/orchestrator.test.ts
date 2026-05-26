@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
 import { Orchestrator, type OrchestratorEvent, type AgentChannel } from "./orchestrator.js";
-import type { SecretStore } from "../secrets/index.js";
+import type { SecretStore } from "@/services/secrets/index.js";
 
 class FakeAgent extends EventEmitter implements AgentChannel {
   sent: unknown[] = [];

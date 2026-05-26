@@ -4,13 +4,13 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { eq } from "drizzle-orm";
-import { db, schema } from "../db/index.js";
+import { db, schema } from "@/db/index.js";
 import {
   runWorkspaceBackup,
   runWorkspaceRestore,
-} from "../services/workspace-backup/runner.js";
-import { listWorkspaceRuns } from "../services/workspace-backup/history.js";
-import { loadB2Config } from "../services/install-backup/runner.js";
+} from "@/services/workspace-backup/runner.js";
+import { listWorkspaceRuns } from "@/services/workspace-backup/history.js";
+import { loadB2Config } from "@/services/install-backup/runner.js";
 
 const HOST_BACKUP_DIR =
   process.env["AGENTHUB_WORKSPACE_BACKUP_DIR"] ?? "/data/workspace-backups";

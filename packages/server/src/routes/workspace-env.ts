@@ -1,12 +1,12 @@
 import { Hono, type Context } from "hono";
-import type { AuthUser } from "../middleware/auth.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import {
   listWorkspaceEnvNames,
   setWorkspaceEnv,
   deleteWorkspaceEnv,
   validateName,
-} from "../services/secrets/workspace-env.js";
-import { SecretStoreNotConfiguredError } from "../services/secrets/index.js";
+} from "@/services/secrets/workspace-env.js";
+import { SecretStoreNotConfiguredError } from "@/services/secrets/index.js";
 
 /**
  * User-scoped CRUD for the per-user workspace env vars that AgentHub

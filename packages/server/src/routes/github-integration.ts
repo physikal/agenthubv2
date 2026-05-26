@@ -2,15 +2,15 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { and, eq, lte } from "drizzle-orm";
 
-import { db, schema } from "../db/index.js";
-import type { AuthUser } from "../middleware/auth.js";
+import { db, schema } from "@/db/index.js";
+import type { AuthUser } from "@/middleware/auth.js";
 import {
   fetchInstallationMetadata,
   installUrlFor,
   isGithubAppRegistered,
   loadGithubAppCreds,
-} from "../services/providers/github-app.js";
-import { verifyWebhookSignature } from "../services/providers/github-app-webhook.js";
+} from "@/services/providers/github-app.js";
+import { verifyWebhookSignature } from "@/services/providers/github-app-webhook.js";
 
 const STATE_TTL_MS = 15 * 60 * 1000;
 
