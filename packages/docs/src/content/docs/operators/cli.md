@@ -151,8 +151,6 @@ AGENTHUB_CLOUDFLARE_API_TOKEN=<token> \
 sudo agenthub reconfigure-access --non-interactive
 ```
 
-The deprecated alias `agenthub reconfigure-tls` still works for one release.
-
 ## `uninstall`
 
 Removes everything the installer put on the host. It prompts for confirmation (type `uninstall`) and **wipes all data** — the SQLite DB, the Infisical Postgres (every stored provider secret), and TLS certs. Snapshot first with `agenthub backup-install` if you want to keep anything.

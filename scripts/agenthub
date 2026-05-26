@@ -983,7 +983,6 @@ Commands:
                          Interactive by default; --non-interactive reads
                          AGENTHUB_ACCESS_MODE + AGENTHUB_TLS_MODE env vars.
                          Flag: --no-rollback.
-  reconfigure-tls [...]  Deprecated alias for reconfigure-access.
   status                 Git + compose service status.
   logs [service]         Tail compose logs (default: agenthub-server).
   restart [service...]   Restart services (default: all).
@@ -1009,15 +1008,6 @@ case "${1:-}" in
     cli="$AGENTHUB_DIR/packages/installer/dist/reconfigure-cli.js"
     if [[ ! -f "$cli" ]]; then
       die "reconfigure-access CLI not built; run 'pnpm -C $AGENTHUB_DIR/packages/installer build' first"
-    fi
-    exec node "$cli" "$@"
-    ;;
-  reconfigure-tls)
-    shift
-    warn "'agenthub reconfigure-tls' is deprecated; use 'agenthub reconfigure-access'"
-    cli="$AGENTHUB_DIR/packages/installer/dist/reconfigure-cli.js"
-    if [[ ! -f "$cli" ]]; then
-      die "reconfigure-tls CLI not built; run 'pnpm -C $AGENTHUB_DIR/packages/installer build' first"
     fi
     exec node "$cli" "$@"
     ;;

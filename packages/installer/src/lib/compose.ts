@@ -329,7 +329,7 @@ export function recreateService(opts: RecreateServiceOptions): Promise<void> {
 }
 
 /**
- * Recreate a service in-place after a config change. Used by reconfigure-tls
+ * Recreate a service in-place after a config change. Used by reconfigure-access
  * to pick up override-file changes without touching other services.
  */
 export function restartService(

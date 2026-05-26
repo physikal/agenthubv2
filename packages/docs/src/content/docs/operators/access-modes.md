@@ -64,7 +64,7 @@ A pre-flight check validates the Cloudflare token and zone access before writing
 agenthub reconfigure-access
 ```
 
-Interactive — walks through the same three-question flow as the TUI. The old verb `agenthub reconfigure-tls` still works but is deprecated.
+Interactive — walks through the same three-question flow as the TUI.
 
 To switch non-interactively:
 

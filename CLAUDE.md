@@ -83,7 +83,7 @@ Self-CA mode is gone. `agenthub update` auto-migrates old installs: `self-ca` �
 | `AGENTHUB_TLS_EMAIL` | — | Required when `ACCESS_MODE=public` |
 | `AGENTHUB_TLS_DNS_PROVIDER` | — | Required when `TLS_MODE=dns-01` |
 
-**Reconfigure semantics:** `agenthub reconfigure-access` (interactive or headless via env vars). Old verb `agenthub reconfigure-tls` is a deprecated alias — keep working for one release. Web UI hits `POST /api/admin/access/reconfigure` (SSE-streamed).
+**Reconfigure semantics:** `agenthub reconfigure-access` (interactive or headless via env vars). Web UI hits `POST /api/admin/access/reconfigure` (SSE-streamed).
 
 **Access health surface:** `GET /api/health` reports `access: { mode, resolver, ok, ... }`. Settings → Access card (`packages/web/src/components/access/AccessCard.tsx`). `agenthub status` shows access mode.
 
