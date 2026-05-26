@@ -386,8 +386,8 @@ git commit -m "fix(restore): fire encryption-key-mismatch independent of secretC
 Create `packages/server/src/services/install-backup/tar-safe.test.ts`. It builds two tarballs with system `tar` in a temp dir — one benign, one containing a symlink member — and asserts the validator's verdict:
 
 ```ts
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
+import { describe, it, expect, beforeAll } from "vitest";
+import { mkdtempSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -395,38 +395,44 @@ import { assertSafeTarEntries } from "./tar-safe.js";
 
 let dir: string;
 beforeAll(() => { dir = mkdtempSync(join(tmpdir(), "tarsafe-")); });
-afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
-function tarball(name: string, build: (work: string) => void): string {
+// Build a tarball from an EXPLICIT member list (matches how the real bundler
+// creates archives: `tar -C dir -czf out <files...>` — no `.` dir entry).
+function tarball(name: string, members: string[], build: (work: string) => void): string {
   const work = mkdtempSync(join(dir, "work-"));
   build(work);
   const out = join(dir, name);
-  execFileSync("tar", ["-czf", out, "-C", work, "."]);
+  execFileSync("tar", ["-czf", out, "-C", work, ...members]);
   return out;
 }
 
 it("accepts a bundle of the four expected plain files", () => {
-  const t = tarball("ok.tgz", (w) => {
-    for (const f of ["manifest.json", "env", "agenthub.db", "infisical.sql"]) {
-      writeFileSync(join(w, f), "x");
-    }
+  const members = ["manifest.json", "env", "agenthub.db", "infisical.sql"];
+  const t = tarball("ok.tgz", members, (w) => {
+    for (const f of members) writeFileSync(join(w, f), "x");
   });
   expect(() => assertSafeTarEntries(t)).not.toThrow();
 });
 
 it("rejects a bundle containing a symlink member", () => {
-  const t = tarball("evil.tgz", (w) => {
+  const t = tarball("evil.tgz", ["manifest.json", "evil"], (w) => {
     writeFileSync(join(w, "manifest.json"), "x");
     symlinkSync("/repo/compose", join(w, "evil"));
   });
-  expect(() => assertSafeTarEntries(t)).toThrow(/unsafe|symlink|unexpected/i);
+  expect(() => assertSafeTarEntries(t)).toThrow(/unsafe|link|unexpected/i);
 });
 
-it("rejects an entry with a parent-traversal path", () => {
-  // tar normally strips these, but the validator must independently refuse them.
-  const t = tarball("trav.tgz", (w) => writeFileSync(join(w, "manifest.json"), "x"));
-  // hand-craft an entry name check via the validator's name predicate:
-  expect(() => assertSafeTarEntries(t, ["../escape"])).toThrow(/unsafe|unexpected/i);
+it("rejects an unexpected extra file", () => {
+  const t = tarball("extra.tgz", ["manifest.json", "rogue.sh"], (w) => {
+    writeFileSync(join(w, "manifest.json"), "x");
+    writeFileSync(join(w, "rogue.sh"), "x");
+  });
+  expect(() => assertSafeTarEntries(t)).toThrow(/unexpected/i);
+});
+
+it("rejects a parent-traversal / absolute name via the name predicate", () => {
+  expect(() => assertSafeTarEntries("unused", ["../escape"])).toThrow(/unsafe|unexpected/i);
+  expect(() => assertSafeTarEntries("unused", ["/etc/passwd"])).toThrow(/unsafe|unexpected/i);
 });
 ```
 
@@ -461,21 +467,31 @@ export function assertSafeTarEntries(bundlePath: string, namesOverride?: string[
     return;
   }
   const listing = execFileSync("tar", ["-tvzf", bundlePath], { encoding: "utf8" });
-  for (const line of listing.split("\n")) {
+  for (const rawLine of listing.split("\n")) {
+    const line = rawLine.trimEnd();
     if (!line.trim()) continue;
+    // The first char of the mode string is the entry type — stable across GNU
+    // and BSD tar: '-' regular file, 'd' dir, 'l' symlink, 'h' hardlink, etc.
+    // Anything but a plain regular file is rejected (symlink escape, dir, device).
     const typeFlag = line[0];
     if (typeFlag !== "-") {
       throw new Error(`unsafe tar entry (type '${typeFlag ?? "?"}'): ${line}`);
     }
-    // `tar -tv` columns: perms owner size date time name
-    const name = line.split(/\s+/).slice(5).join(" ").replace(/^\.\//, "");
+    // Defensive: GNU/BSD render links as "name -> target".
+    if (line.includes(" -> ")) {
+      throw new Error(`unsafe tar entry (link): ${line}`);
+    }
+    // Name is the last whitespace-separated token. The four expected names have
+    // no spaces; any spaced/unexpected name fails the allow-list in assertSafeName.
+    // Avoids parsing the column layout, which differs between GNU and BSD tar.
+    const name = (line.split(/\s+/).pop() ?? "").replace(/^\.\//, "");
     assertSafeName(name);
   }
 }
 
 function assertSafeName(name: string): void {
   const normalized = name.replace(/^\.\//, "");
-  if (normalized.startsWith("/") || normalized.split("/").includes("..")) {
+  if (normalized === "" || normalized.startsWith("/") || normalized.split("/").includes("..")) {
     throw new Error(`unsafe tar entry path: ${name}`);
   }
   if (!ALLOWED_NAMES.has(normalized)) {
@@ -512,30 +528,135 @@ git commit -m "fix(security): reject symlink/traversal members in restore bundle
 
 ---
 
-### Task 5: Harden the workspace-restore sidecar tar (F-L2)
+### Task 5: Harden the workspace-restore tar (F-L2)
 
 **Files:**
-- Modify: `packages/server/src/services/workspace-backup/restorer.ts:69-96`
-- Test: `packages/server/src/services/workspace-backup/restorer.test.ts` (create or extend)
+- Create: `packages/server/src/services/workspace-backup/tar-safe.ts`
+- Create: `packages/server/src/services/workspace-backup/tar-safe.test.ts`
+- Modify: `packages/server/src/services/workspace-backup/restorer.ts`
 
-**Context:** The sidecar runs `zstd -dc … | tar x -C /dst` with no entry filtering — same symlink class as Task 4, currently bounded to the user's own `--network none` volume. Add `--no-same-owner` and refuse symlink/absolute members. Since this runs in a sidecar shell, the robust fix is the `tar` extract flags `-P`-off (default) plus a guard pass; but because the sidecar can't import TS, harden by switching the extract to refuse special members via tar's own `--no-overwrite-dir` + a pre-list check executed by the server before launching the sidecar.
+**Context & corrected design (IMPORTANT — differs from the audit's naive "reject symlinks"):** The workspace bundler tars `/home/coder` WITHOUT `-h`, so the archive legitimately contains symlink members, and those symlinks routinely use relative `../` targets (npm/pnpm `node_modules/.bin`, caches). So we must NOT reject symlinks wholesale, nor reject targets merely containing `..` — that would break normal restores. The escape vector to block is: an entry path that is absolute or `..`-escaping, OR a SYMLINK whose target, **resolved against the link's own directory**, escapes the archive root. Hardlinks reference an in-archive member and can't escape. This is LOW/defense-in-depth (the extract sidecar is `--network none`, mounts only the user's own volume rw + the data volume **ro**, and is `--rm`), so it future-proofs against a later mount/network change without breaking today's restores. The server image (Debian, GNU tar 1.34 + zstd) runs the server process and can read the bundle directly from `/data`, so listing needs no sidecar.
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Write the failing test (pure function over `tar -tv` listing text — no tar/zstd needed).**
 
-Read the current `restorer.ts` to find where the server resolves the local bundle path before launching the sidecar (the `{kind:"local"}` path). Add a test that the server calls a guard on the resolved local tarball and rejects a symlink-bearing archive. If the workspace bundle is `.tar.zst`, the guard lists with `tar --use-compress-program=unzstd -tvf`. Write `packages/server/src/services/workspace-backup/restorer.test.ts` mirroring Task 4's structure (benign vs symlink `.tar.zst`), asserting the guard throws on the symlink case.
+Create `packages/server/src/services/workspace-backup/tar-safe.test.ts`:
+```ts
+import { describe, it, expect } from "vitest";
+import { assertSafeWorkspaceTarListing } from "./tar-safe.js";
 
-- [ ] **Step 2: Run it, verify it fails.** Run: `pnpm --filter @agenthub/server exec vitest run src/services/workspace-backup/restorer.test.ts` → FAIL.
+// Hand-written `tar -tv`-style lines (GNU/BSD render the mode string first,
+// symlinks as "name -> target"). The function parses text, so no real tar runs.
+const reg = (name: string) => `-rw-r--r-- 0 user group 10 2026-05-25 00:00 ${name}`;
+const dir = (name: string) => `drwxr-xr-x 0 user group 0 2026-05-25 00:00 ${name}`;
+const sym = (name: string, target: string) =>
+  `lrwxrwxrwx 0 user group 0 2026-05-25 00:00 ${name} -> ${target}`;
 
-- [ ] **Step 3: Add a `assertSafeWorkspaceTar(path)` guard** in a new `packages/server/src/services/workspace-backup/tar-safe.ts` that lists `.tar.zst` entries (`tar --use-compress-program=unzstd -tvf <path>`) and throws on any non-regular-file member or `..`/absolute name. Call it on the resolved local path before the sidecar launches. (Do NOT restrict names here — workspace home dirs contain arbitrary files; only reject symlink/hardlink/absolute/`..`.)
+describe("assertSafeWorkspaceTarListing", () => {
+  it("accepts regular files, dirs, and in-tree relative symlinks", () => {
+    const listing = [
+      dir("./"),
+      reg("./.bashrc"),
+      dir("./node_modules/.bin"),
+      sym("./node_modules/.bin/vite", "../vite/bin/vite.js"), // resolves in-tree
+      reg("./project/index.ts"),
+    ].join("\n");
+    expect(() => assertSafeWorkspaceTarListing(listing)).not.toThrow();
+  });
 
-- [ ] **Step 4: Run the test + existing workspace-backup tests.** Run: `pnpm --filter @agenthub/server exec vitest run src/services/workspace-backup` → PASS.
+  it("rejects an absolute entry path", () => {
+    expect(() => assertSafeWorkspaceTarListing(reg("/etc/cron.d/evil"))).toThrow(/unsafe/i);
+  });
 
-- [ ] **Step 5: Commit**
+  it("rejects a parent-escaping entry path", () => {
+    expect(() => assertSafeWorkspaceTarListing(reg("../../etc/evil"))).toThrow(/unsafe/i);
+  });
 
+  it("rejects a symlink with an absolute target", () => {
+    expect(() => assertSafeWorkspaceTarListing(sym("./x", "/etc/passwd"))).toThrow(/unsafe/i);
+  });
+
+  it("rejects a symlink whose relative target escapes the root", () => {
+    expect(() =>
+      assertSafeWorkspaceTarListing(sym("./a/b", "../../../../etc/passwd")),
+    ).toThrow(/unsafe/i);
+  });
+});
+```
+
+- [ ] **Step 2: Run it → FAIL.** `pnpm --filter @agenthub/server exec vitest run src/services/workspace-backup/tar-safe.test.ts`
+
+- [ ] **Step 3: Implement `tar-safe.ts` EXACTLY:**
+```ts
+import { posix } from "node:path";
+
+/**
+ * Validate the `tar -tv` listing of a workspace bundle before extraction.
+ * Workspace home dirs legitimately contain relative symlinks (e.g.
+ * node_modules/.bin → ../pkg/cli.js), so symlinks are NOT rejected wholesale.
+ * We reject only escape vectors: an entry whose path is absolute or escapes the
+ * archive root, and a symlink whose target — resolved against the link's own
+ * directory — is absolute or escapes the root. Hardlinks reference an existing
+ * in-archive member and cannot escape, so they need no target check.
+ *
+ * Defense-in-depth: the extract sidecar is `--network none` and mounts only the
+ * user's own volume (rw) + the data volume (ro), so this guards against a future
+ * mount/network change rather than a live host-escape.
+ */
+export function assertSafeWorkspaceTarListing(listing: string): void {
+  for (const rawLine of listing.split("\n")) {
+    const line = rawLine.trimEnd();
+    if (!line.trim()) continue;
+    const typeFlag = line[0];
+    const arrowIdx = line.indexOf(" -> ");
+    const left = arrowIdx >= 0 ? line.slice(0, arrowIdx) : line;
+    const target = arrowIdx >= 0 ? line.slice(arrowIdx + 4).trim() : "";
+    const name = (left.split(/\s+/).pop() ?? "").replace(/^\.\//, "");
+
+    if (name.startsWith("/") || escapesRoot(name)) {
+      throw new Error(`unsafe workspace tar entry path: ${name}`);
+    }
+    if (typeFlag === "l" && target !== "") {
+      if (target.startsWith("/")) {
+        throw new Error(`unsafe workspace symlink target (absolute): ${name} -> ${target}`);
+      }
+      const resolved = posix.normalize(posix.join(posix.dirname(name), target));
+      if (escapesRoot(resolved)) {
+        throw new Error(`unsafe workspace symlink target (escapes root): ${name} -> ${target}`);
+      }
+    }
+  }
+}
+
+function escapesRoot(p: string): boolean {
+  const norm = posix.normalize(p.replace(/^\.\//, ""));
+  return norm === ".." || norm.startsWith("../") || norm.startsWith("/");
+}
+```
+
+- [ ] **Step 4: Wire into `restorer.ts`.** Add imports `import { execFileSync } from "node:child_process";` and `import { assertSafeWorkspaceTarListing } from "./tar-safe.js";`. In `restoreWorkspace`, AFTER the `if (!opts.bundlePath.startsWith("/data/"))` guard and BEFORE the extract `docker run`, add:
+```ts
+  // Pre-flight bundle entries (defense-in-depth) — server image has GNU tar +
+  // zstd and can read the bundle directly from /data. Rejects path/symlink
+  // escapes before the sidecar extracts. maxBuffer is generous for big listings.
+  const listing = execFileSync("tar", ["--zstd", "-tvf", opts.bundlePath], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  assertSafeWorkspaceTarListing(listing);
+```
+Also add `--no-same-owner` to the extract sidecar's tar command (the line `'zstd -dc "$SIDECAR_DIR/$BUNDLE_FILENAME" | tar x -C /dst --exclude=...'`) → `... | tar x -C /dst --no-same-owner --exclude=...`. Change nothing else.
+
+- [ ] **Step 5: Run tests + typecheck.** `pnpm --filter @agenthub/server exec vitest run src/services/workspace-backup` → PASS; `pnpm --filter @agenthub/server typecheck` → 0 errors. (The new `tar --zstd` call in restorer.ts is exercised on the VM checkpoint, not in unit tests.)
+
+- [ ] **Step 6: Commit**
 ```bash
 git add packages/server/src/services/workspace-backup/tar-safe.ts packages/server/src/services/workspace-backup/tar-safe.test.ts packages/server/src/services/workspace-backup/restorer.ts
-git commit -m "fix(security): reject symlink/traversal members in workspace restore bundles"
+git commit -m "fix(security): reject path/symlink escapes in workspace restore bundles
+
+Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ```
+
+> **VM note:** confirm a real workspace restore (with a bundle that contains legit relative symlinks, e.g. a node project) still succeeds — the guard must not false-reject in-tree symlinks.
 
 ---
 
@@ -662,23 +783,38 @@ git commit -m "fix(agent): constant-time AGENT_TOKEN comparison"
 ### Task 7b: CSRF double-submit token for state-changing requests (F-M4)
 
 **Files:**
-- Modify: `packages/server/src/middleware/origin.ts` (add token check) + `packages/server/src/routes/auth.ts` (issue the cookie on login + `/me`)
-- Modify: `packages/web/src/lib/api.ts` (echo the token header on mutating requests)
-- Test: `packages/server/src/middleware/origin.test.ts` (create or extend)
+- Modify: `packages/server/src/routes/auth.ts` (issue `csrf_token` cookie on login + ensure on `/me`)
+- Modify: `packages/server/src/index.ts` (extend the existing CSRF middleware at lines 94-103 with the double-submit check)
+- Modify: `packages/web/src/lib/api.ts` (attach `X-CSRF-Token` on mutating requests — in `api()` AND the raw-`fetch` calls)
+- Test: `packages/server/src/routes/auth.test.ts` (extend) or a new `csrf.test.ts`
 
-**Context:** `isOriginAllowed` (`origin.ts:39-53`) trusts any request where `Origin.host === Host`, which in lan/HTTP mode collapses CSRF protection onto `SameSite=Lax`. A double-submit token is origin-independent and closes the gap without breaking LAN installs.
+**Context & refined design:** The existing CSRF middleware is inline in `index.ts:94-103` (on `/api/*`, before `/api/auth` mounts at 106); it skips GET/HEAD/OPTIONS + AgentToken, then requires `isOriginAllowed(Origin, Host)`. The weakness is `isOriginAllowed`'s same-host fallback (`origin.ts:45-47`). We ADD a double-submit token **gated on the `session_token` cookie being present** — the only CSRF-vulnerable case. That gating naturally exempts login (no session cookie yet), the GitHub webhook (HMAC, no cookie), and agent requests, so the change is purely additive (no webhook/login regression). Keep the existing `isOriginAllowed` check untouched.
 
-**Approach: DECIDED — double-submit token.** Chosen because ~98% of installs are LAN-by-IP with no fixed canonical origin, so a pinned-allowlist approach fits poorly; the double-submit token is origin-independent and works in both lan and public modes.
+**Approach: DECIDED — double-submit token.** ~98% of installs are LAN-by-IP with no fixed canonical origin, so a pinned-allowlist fits poorly; the token is origin-independent.
 
-- [ ] **Step 1: Failing test** in `origin.test.ts`: a `POST /api/sessions` with a valid auth cookie but **no** `X-CSRF-Token` header (or a mismatched one) is rejected 403; with a matching token+cookie it passes the CSRF gate. Cover GET (no token needed) and `/api/agent/*` (exempt — bearer-authed, not cookie). Run → FAIL.
+- [ ] **Step 1: Failing test.** In `auth.test.ts` (reuse the composed-app + login helper added in Task 1, but include the real CSRF middleware from index.ts ordering, a protected mutating route, and the auth routes): login → response sets BOTH `session_token` and `csrf_token` cookies. Then: (a) `POST` to a protected route with the session cookie but NO `X-CSRF-Token` → 403 `CSRF token missing or invalid`; (b) with `X-CSRF-Token` === the `csrf_token` cookie value → not a CSRF 403 (200/expected); (c) `POST /api/auth/login` (no session cookie) succeeds WITHOUT a CSRF header; (d) a `GET` needs no token. Run → FAIL.
 
-- [ ] **Step 2: Server** — on login (and `/me`), set a non-`httpOnly` `csrf_token` cookie (`randomBytes(32).hex`, `sameSite:"Lax"`, `secure` tracking HTTPS, `path:"/"`). In `origin.ts`, for state-changing methods (`POST`/`PUT`/`PATCH`/`DELETE`) on cookie-authed `/api/*` (skip `/api/agent/*` and the webhook), require `X-CSRF-Token` header === `csrf_token` cookie; reject 403 on mismatch. Keep the existing Origin check for WS upgrades.
+- [ ] **Step 2: Server — issue the cookie.** In `auth.ts`: add `import { randomBytes } ...` is already present. On successful login, after setting `session_token`, also `setCookie(c, "csrf_token", randomBytes(32).toString("hex"), { httpOnly: false, secure: cookieSecureFromPublicUrl(), sameSite: "Lax", path: "/", maxAge: TOKEN_TTL_MS / 1000 })`. In the `GET /me` handler, if `getCookie(c, "csrf_token")` is absent, set a fresh one the same way (so existing 30-day sessions get a token without re-login). Do NOT rotate it when already present.
 
-- [ ] **Step 3: Web client** — in `packages/web/src/lib/api.ts`, read `csrf_token` from `document.cookie` and attach `X-CSRF-Token` on every non-GET request (central fetch wrapper). Read the file first to match its request helper shape.
+- [ ] **Step 3: Server — enforce.** In `index.ts`, extend the existing CSRF middleware (lines 94-103). After the `isOriginAllowed` block, add (needs `import { getCookie } from "hono/cookie";`):
+```ts
+  // Double-submit CSRF: only when the request rides on the session cookie (the
+  // CSRF-vulnerable case). Login/logout/webhook/agent carry no session cookie
+  // and are naturally exempt.
+  if (getCookie(c, "session_token")) {
+    const header = c.req.header("X-CSRF-Token");
+    const cookie = getCookie(c, "csrf_token");
+    if (!cookie || !header || header !== cookie) {
+      return c.json({ error: "CSRF token missing or invalid" }, 403);
+    }
+  }
+```
 
-- [ ] **Step 4:** `pnpm --filter @agenthub/server test` + `pnpm --filter @agenthub/web build` → green. **Step 5: Commit** `fix(security): double-submit CSRF token for state-changing API requests`.
+- [ ] **Step 4: Web client.** In `packages/web/src/lib/api.ts` add a `csrfToken()` reader (`/(?:^|;\s*)csrf_token=([^;]+)/` on `document.cookie`, `decodeURIComponent` the match). In `api()`, for non-GET/HEAD methods, set `X-CSRF-Token` on a `Headers` built from `options.headers`. Also add the header to the raw-`fetch` mutating calls in this file: `streamAccessReconfigure` (POST) and `accessTest` (POST). `getHealth` is GET — leave it.
 
-> **VM note:** verify in the Phase-1 checkpoint that login, mutating actions (create session, save integration), and logout all still work in a browser — a missing client header would 403 every write.
+- [ ] **Step 5:** `pnpm --filter @agenthub/server test` + `pnpm --filter @agenthub/server typecheck` + `pnpm --filter @agenthub/web build` + `pnpm --filter @agenthub/web exec tsc --noEmit` → green. **Step 6: Commit** `fix(security): double-submit CSRF token for cookie-authed state-changing requests`.
+
+> **VM note:** verify in the Phase-1 checkpoint that login, mutating actions (create session, save integration, reconfigure access), and logout all still work in a browser — a missing client header would 403 every write. Existing logged-in users get the cookie on their next `/me` poll.
 
 ### Phase 1 wrap-up
 - [ ] Run full server + agent + installer suites: `pnpm test`
