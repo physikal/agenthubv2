@@ -12,18 +12,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hono/node-server": "1.14.3",
-    "@infisical/sdk": "3.0.4",
+    "@hono/node-server": "2.0.4",
+    "@infisical/sdk": "5.0.2",
     "@octokit/auth-app": "8.2.0",
     "@octokit/rest": "22.0.1",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "11.9.1",
+    "better-sqlite3": "12.10.0",
     "dockerode": "4.0.2",
-    "drizzle-orm": "0.44.2",
-    "hono": "4.7.11",
+    "drizzle-orm": "0.45.2",
+    "hono": "4.12.23",
     "js-yaml": "4.1.0",
-    "undici": "6.21.2",
-    "ws": "8.18.2"
+    "ws": "8.21.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",
@@ -35,6 +34,6 @@
     "drizzle-kit": "0.31.4",
     "tsx": "4.19.4",
     "typescript": "5.8.3",
-    "vitest": "2.1.8"
+    "vitest": "4.1.7"
   }
 }

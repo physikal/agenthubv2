@@ -10,7 +10,7 @@ interface ImageRowConfirmModalProps {
   readonly onCancel: () => void;
 }
 
-export function ImageRowConfirmModal(props: ImageRowConfirmModalProps): JSX.Element {
+export function ImageRowConfirmModal(props: ImageRowConfirmModalProps) {
   const [acked, setAcked] = useState(false);
   const canConfirm = !props.isMajor || acked;
   return (

@@ -31,7 +31,7 @@ function stripAnsi(line: string): string {
   return line.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
 }
 
-export function ImagePinsTable(): JSX.Element {
+export function ImagePinsTable() {
   const [rows, setRows] = useState<readonly ImageRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingApply | null>(null);

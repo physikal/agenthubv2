@@ -12,9 +12,10 @@ vi.mock("@octokit/auth-app", () => ({
 }));
 
 vi.mock("@octokit/rest", () => ({
-  Octokit: vi.fn().mockImplementation(() => ({
-    rest: { apps: { getInstallation: getInstallationMock } },
-  })),
+  // vitest 4 requires a regular function (not arrow) for mocks used with `new`
+  Octokit: vi.fn().mockImplementation(function () {
+    return { rest: { apps: { getInstallation: getInstallationMock } } };
+  }),
 }));
 
 // Secret store stub — also has to be in place before module import because
