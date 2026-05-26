@@ -833,62 +833,105 @@ git commit -m "fix(agent): constant-time AGENT_TOKEN comparison"
 
 **Files:**
 - Modify: `packages/server/src/services/provisioner/docker.ts`
-- Modify: `packages/server/src/services/provisioner/types.ts` (add `network?: string` to `WorkspaceRef`)
-- Test: `packages/server/src/services/provisioner/docker.test.ts` (create — mock dockerode)
+- Test: `packages/server/src/services/provisioner/docker.test.ts` (create — inject a mock Docker)
 
-- [ ] **Step 1: Read `provisioner/types.ts`** to see the exact `WorkspaceRef`/`WorkspaceCreateRequest` shapes and how `session-manager.ts` consumes `status().ip` / `waitForIp()`. Confirm `os.hostname()` returns this server container's id (Docker default; verify on VM in Step 9) so we can connect ourselves to the new network.
+**Design (verified against the codebase):** `WorkspaceRef` is reconstructed from DB columns and always carries `workspaceId`, so the per-session network name is derived deterministically — **no `types.ts`/schema change**. The server is compose service `agenthub-server` on network `agenthub` with no `hostname:`/`container_name:` override, so `os.hostname()` is its container id. Workspaces reach the server via `AGENTHUB_PORTAL_URL=http://agenthub-server:3000`; once a workspace leaves the shared `agenthub` net, **the server must connect to the per-session net with the `agenthub-server` network alias** or the agent can never reach the server (session stuck in `creating`). A server `--force-recreate` (the updater) drops manual network connections, so the connect must be idempotently re-applied on the reconnect path (`status()`).
 
-- [ ] **Step 2: Write the failing test** with a mocked `dockerode` (inject via constructor or `vi.mock`). Assert that `create()`:
-  - calls `createNetwork` with name `agenthub-ws-net-<workspaceId>`,
-  - creates the container with `HostConfig.NetworkMode` set to that per-session network,
-  - connects the server's own container to that network,
-  and that `destroy()` removes the per-session network. Run → FAIL.
+**Constructor seam for testing:** today `DockerDriver` does `this.docker = new Docker(...)`. Add an optional `docker?: Docker` to `DockerDriverOptions` and use it when provided, so the test injects a mock without touching a real daemon. (Keep the existing real construction as the default.)
 
-- [ ] **Step 3: Implement per-session networking** in `docker.ts`:
-  - Add `private wsNetName(workspaceId: string): string { return \`agenthub-ws-net-${workspaceId}\`; }`
-  - Replace `ensureNetwork()` usage in `create()` with a `createSessionNetwork(workspaceId)` that creates `wsNetName` (driver `bridge`) and returns its name; set `HostConfig.NetworkMode` to it.
-  - After `container.start()`, connect the server container: `await this.connectSelf(netName)` where `connectSelf` does `this.docker.getNetwork(netName).connect({ Container: hostname() })` (import `hostname` from `node:os`), tolerating "already connected".
-  - In `status()` and `waitForIp()`, read the IP from `info.NetworkSettings.Networks[this.wsNetName(ref.workspaceId)]` (fall back to the legacy `this.network` for pre-migration containers).
-  - In `destroy()`, after removing the container, disconnect self and remove the network: `getNetwork(netName).disconnect({ Container: hostname(), Force: true })` then `.remove()`, tolerating not-found.
-  - Stamp `network: netName` onto the returned `WorkspaceRef`.
-  - Keep `ensureNetwork()` (legacy shared net) only if still used by `dokploy.ts`/seed; otherwise remove it (replace-don't-deprecate).
+- [ ] **Step 1: Read** `docker.ts` (you have the create/status/waitForIp/destroy/ensureNetwork shape), `provisioner/types.ts`, and how `session-manager.ts` reconstructs `WorkspaceRef` (`{workspaceId, providerId, host}`) and consumes `status().ip` / `waitForIp()`.
 
-- [ ] **Step 4: Run the provisioner test** → PASS. **Step 5: `pnpm --filter @agenthub/server typecheck`** → 0 errors.
+- [ ] **Step 2: Write the failing test** (`docker.test.ts`) with an injected mock Docker exposing `createNetwork`, `getNetwork(name)→{connect, disconnect, remove}`, `createContainer`, `getContainer(id)→{start, inspect, remove}`, `getVolume`, `getImage`, `listNetworks`. Assert:
+  - `create()` calls `createNetwork({Name:"agenthub-ws-net-<wid>", Driver:"bridge"})`, creates the container with `HostConfig.NetworkMode === "agenthub-ws-net-<wid>"`, and calls `getNetwork("agenthub-ws-net-<wid>").connect` with `Container===os.hostname()` and `EndpointConfig.Aliases` containing `"agenthub-server"`.
+  - `status()` reads the IP from `Networks["agenthub-ws-net-<wid>"].IPAddress`.
+  - `destroy()` calls `getNetwork("agenthub-ws-net-<wid>").remove()`.
+  Run → FAIL.
 
-- [ ] **Step 6: Commit** `fix(provisioner): one isolated docker network per session`.
+- [ ] **Step 3: Implement** in `docker.ts`:
+  - `import { hostname } from "node:os";`
+  - `private wsNetName(id: string) { return \`agenthub-ws-net-${id}\`; }`
+  - `private serverAlias()`: parse `process.env["AGENTHUB_PORTAL_URL"]` host (e.g. `new URL(...).hostname`); default `"agenthub-server"`. This alias MUST match the host in PORTAL_URL so the workspace's agent resolves the server.
+  - `private connectedNets = new Set<string>();`
+  - `private async ensureServerOnNet(netName: string)`: if in `connectedNets`, return; else `await getNetwork(netName).connect({ Container: hostname(), EndpointConfig: { Aliases: [this.serverAlias()] } })` tolerating already-connected (statusCode 403/409/304); on success add to the set. On "network not found", just return (workspace gone).
+  - `create()`: remove the `ensureNetwork()` call; instead `await createSessionNet(wid)` (createNetwork bridge, tolerate already-exists 409); set `HostConfig.NetworkMode = wsNetName(wid)`; after `container.start()`, `await this.ensureServerOnNet(wsNetName(wid))`.
+  - `status(ref)`: call `await this.ensureServerOnNet(this.wsNetName(ref.workspaceId))` (best-effort; this is the reconnect-after-recreate path), then inspect and read IP from `info.NetworkSettings.Networks[this.wsNetName(ref.workspaceId)]?.IPAddress` with a fallback to `Networks[this.network]?.IPAddress` (legacy/shared, for any pre-migration container).
+  - `waitForIp()`: unchanged (delegates to `status()`).
+  - `destroy(ref)`: after `c.remove(...)`, `this.connectedNets.delete(netName)` and best-effort `getNetwork(wsNetName).disconnect({Container: hostname(), Force: true})` then `.remove()`, tolerating not-found.
+  - Remove `ensureNetwork()` if it's now unused (check `dokploy.ts`/`local-docker-seed.ts` don't call it; the shared `agenthub` net is created by compose). Keep `this.network` only for the legacy IP fallback read.
 
-- [ ] **Step 7–9: VM validation is in the Phase-2 checkpoint** (after Tasks 9–10), because the entrypoint + proxy changes ship together.
+- [ ] **Step 4:** `pnpm --filter @agenthub/server exec vitest run src/services/provisioner/docker.test.ts` → PASS. **Step 5:** `pnpm --filter @agenthub/server typecheck` → 0 errors; `pnpm --filter @agenthub/server exec vitest run` → all pass.
+
+- [ ] **Step 6: Commit** `fix(provisioner): isolate each session on its own docker network`.
+
+> **Known limitation (note in PR):** each session consumes one bridge network from Docker's default address pool (~31 networks before exhaustion unless `default-address-pools` is widened in `daemon.json`). Fine for typical installs (a handful of concurrent sessions). **VM validation is the Phase-2 checkpoint** (Tasks 8–10 ship together): a session must reach `active` (proves the alias/connect), and workspace-to-workspace reach must FAIL.
 
 ### Task 9: Authenticate the agent file server (F-H1b)
 
-**Files:** Modify `packages/agent/src/file-server.ts`; Test `packages/agent/src/file-server.test.ts` (create).
+**Files:** Modify `packages/agent/src/file-server.ts`, `packages/agent/src/index.ts`, `packages/server/src/routes/preview.ts`; Test `packages/agent/src/file-server.test.ts` (create).
 
-- [ ] **Step 1: Failing test** — start the server with a known token (refactor `startFileServer()` to accept `authToken: string` and read `process.env.AGENT_TOKEN` at the `index.ts` call site). Assert: request without `?token=` → 401; wrong token → 401; correct token + an allowed path → 200/404 (path logic unchanged). Run → FAIL.
+**Design:** The browser never hits `:9877` directly — only the server's `/:id/preview/file/*` route (`preview.ts:45-48`) proxies to it via `fetch(http://${workspaceIp}:9877/...)`. So authenticate with an `X-Agent-Token` HEADER (not a query param — avoids token-in-URL logging and collisions with the file path). Reuse `safeEqual` from `packages/agent/src/auth/safe-compare.ts` (added Phase 1, present on this stacked branch).
 
-- [ ] **Step 2: Implement** — change `startFileServer(authToken: string)`, capture it in a closure, and at the top of `handleRequest` parse `new URL(...).searchParams.get("token")` and `safeEqual(token ?? "", authToken)` (reuse the helper from Task 7 — move `safe-compare.ts` import). On mismatch: `res.writeHead(401); res.end("Unauthorized"); return;`. Update `packages/agent/src/index.ts:56` to `startFileServer(AUTH_TOKEN)`.
+- [ ] **Step 1: Failing test** (`file-server.test.ts`) — `startFileServer(authToken)` now takes a token. Write a temp file under `/tmp` (an ALLOWED_ROOT), start the server on its port, and assert: GET with no `X-Agent-Token` → 401; wrong token → 401; correct token for the temp file → 200 with its bytes; correct token for a path outside the roots → 404. Close the server in `afterAll`. Run → FAIL (signature + no auth yet).
 
-- [ ] **Step 3: Update the server-side preview file proxy** (`routes/preview.ts` / `ws/preview-proxy.ts`) so its outbound request to `:9877` appends `?token=<session.agentToken>`. Read those files to find the exact fetch/proxy call and the session token field.
+- [ ] **Step 2: Implement** — `import { safeEqual } from "./auth/safe-compare.js";` Change `startFileServer(authToken: string): Server` and capture `authToken` in the `handleRequest` closure (wrap `createServer((req,res)=>handleRequest(req,res,authToken))` or define handleRequest inside startFileServer). As the FIRST check in `handleRequest` (before method/path logic): `const tok = req.headers["x-agent-token"]; if (!authToken || typeof tok !== "string" || !safeEqual(tok, authToken)) { res.writeHead(401); res.end("Unauthorized"); return; }` (empty `authToken` fails closed). Update `packages/agent/src/index.ts:56` `startFileServer()` → `startFileServer(AUTH_TOKEN)`.
 
-- [ ] **Step 4: Run agent tests** → PASS. **Step 5: typecheck both packages** → 0 errors. **Step 6: Commit** `fix(agent): require AGENT_TOKEN on the file server`.
+- [ ] **Step 3: Server caller** — in `packages/server/src/routes/preview.ts`, change the file-route fetch (line ~48) from `await fetch(fileUrl)` to `await fetch(fileUrl, { headers: { "X-Agent-Token": session.agentToken ?? "" } })`. (`session.agentToken` exists — used in session-manager.) No other change to preview.ts; the port-proxy route does NOT touch :9877.
+
+- [ ] **Step 4:** `pnpm --filter @agenthub/agent exec vitest run` → PASS; `pnpm --filter @agenthub/agent typecheck` + `pnpm --filter @agenthub/server typecheck` → 0 errors. **Step 5: Commit** `fix(agent): require AGENT_TOKEN on the workspace file server`.
 
 ### Task 10: ttyd basic-auth credential = AGENT_TOKEN (F-H1c)
 
-**Files:** Modify `docker/agent-workspace-entrypoint.sh`; Modify `packages/server/src/ws/terminal-proxy.ts:89-95`.
+**Files:** Modify `docker/agent-workspace-entrypoint.sh`; Modify `packages/server/src/ws/terminal-proxy.ts`; Create `packages/server/src/ws/ttyd-auth.ts` + `ttyd-auth.test.ts`.
 
-- [ ] **Step 1: VERIFY ttyd's credential mechanism before editing** (validate-before-prescribing). Read `ttyd --help` behavior: `-c, --credential USER:PASSWORD` enables HTTP Basic auth on the upgrade request. Confirm whether the proxy must send `Authorization: Basic <base64(user:pass)>` on the WS handshake and whether the existing `{"AuthToken":""}` frame must carry the credential. Record findings inline in the PR description.
+**ttyd mechanism (VERIFIED against ttyd `src/protocol.c`):** with `-c user:pass`, ttyd stores `server->credential = base64("user:pass")` and checks it in TWO places: (a) the HTTP upgrade requires `Authorization: Basic <base64(user:pass)>` (it compares the part after "Basic " to `server->credential`); (b) the first WS JSON message must contain `AuthToken === server->credential` (the same base64), else it closes with a policy violation. Our terminal proxy is a Node `ws` client (not a browser), so it CAN set the upgrade header. So the proxy must send BOTH: the `Authorization: Basic <cred>` upgrade header AND `{"AuthToken":"<cred>"}` as the init frame, where `<cred> = base64("agenthub:" + AGENT_TOKEN)`.
 
-- [ ] **Step 2: Entrypoint** — add `-c "agenthub:${AGENT_TOKEN}"` to the ttyd invocation (guard: only when `AGENT_TOKEN` is non-empty, else fail closed with a log line — a workspace with no token should not expose an unauthenticated terminal).
-
-- [ ] **Step 3: Proxy** — in `terminal-proxy.ts`, build the outbound WS with an Authorization header:
-
+- [ ] **Step 1: Failing test for the credential helper.** Create `packages/server/src/ws/ttyd-auth.test.ts`:
 ```ts
-const cred = Buffer.from(`agenthub:${session.agentToken}`).toString("base64");
-const ttydWs = new WebSocket(ttydUrl, ["tty"], { headers: { Authorization: `Basic ${cred}` } });
+import { describe, it, expect } from "vitest";
+import { ttydCredential } from "./ttyd-auth.js";
+
+describe("ttydCredential", () => {
+  it("is base64 of agenthub:<token>", () => {
+    expect(ttydCredential("abc123")).toBe(Buffer.from("agenthub:abc123").toString("base64"));
+  });
+  it("changes with the token", () => {
+    expect(ttydCredential("a")).not.toBe(ttydCredential("b"));
+  });
+});
+```
+Run → FAIL.
+
+- [ ] **Step 2: Implement the helper.** Create `packages/server/src/ws/ttyd-auth.ts`:
+```ts
+/**
+ * ttyd `-c agenthub:<token>` stores its credential as base64("agenthub:<token>").
+ * ttyd checks this exact value on BOTH the HTTP upgrade `Authorization: Basic`
+ * header and the first WS `{"AuthToken":...}` frame (see ttyd src/protocol.c).
+ */
+export function ttydCredential(agentToken: string): string {
+  return Buffer.from(`agenthub:${agentToken}`).toString("base64");
+}
 ```
 
-and adjust the `{"AuthToken": …}` frame per the Step-1 findings (likely `{ AuthToken: session.agentToken }`). `session.agentToken` must be available on the session object — confirm the field name in `session-manager.ts` and `getSession`.
+- [ ] **Step 3: Proxy** — in `terminal-proxy.ts`, import `ttydCredential`, then where it currently does `const ttydWs = new WebSocket(ttydUrl, ["tty"]);` and `ttydWs.send(JSON.stringify({ AuthToken: "" }))`:
+```ts
+const cred = ttydCredential(session.agentToken ?? "");
+const ttydWs = new WebSocket(ttydUrl, ["tty"], { headers: { Authorization: `Basic ${cred}` } });
+// ...in the "open" handler:
+ttydWs.send(JSON.stringify({ AuthToken: cred }));
+```
+(`session.agentToken` is confirmed available — used in `session-manager.ts`.)
 
-- [ ] **Step 4: `pnpm --filter @agenthub/server typecheck`** → 0 errors. **Step 5: Commit** `fix(security): ttyd requires per-session credential; proxy presents it`.
+- [ ] **Step 4: Entrypoint** — in `docker/agent-workspace-entrypoint.sh`, before starting ttyd, fail closed on an empty token:
+```bash
+if [ -z "${AGENT_TOKEN:-}" ]; then
+  echo "[entrypoint] FATAL: AGENT_TOKEN is empty; refusing to start an unauthenticated terminal" >&2
+  exit 1
+fi
+```
+and add `-c "agenthub:${AGENT_TOKEN}"` to the `ttyd` invocation (alongside the existing `-W -p "${TTYD_PORT}" -t ...` flags). Run `shellcheck docker/agent-workspace-entrypoint.sh` (clean) if available.
+
+- [ ] **Step 5:** `pnpm --filter @agenthub/server exec vitest run src/ws/ttyd-auth.test.ts` → PASS; `pnpm --filter @agenthub/server exec vitest run` → all pass; `pnpm --filter @agenthub/server typecheck` → 0 errors. **Step 6: Commit** `fix(security): ttyd requires per-session credential; proxy presents it`.
 
 ### Phase 2 wrap-up
 - [ ] `pnpm test` + `pnpm typecheck` clean.
