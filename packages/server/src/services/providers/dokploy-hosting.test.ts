@@ -120,4 +120,19 @@ describe("DokployHostingProvider.verify", () => {
     expect(result.ok).toBe(false);
     expect(result.issues[0]).toMatch(/apiToken is required/);
   });
+
+  it("refuses a baseUrl that resolves to link-local metadata", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const p = new DokployHostingProvider();
+    const res = await p.verify({
+      baseUrl: "http://169.254.169.254",
+      apiToken: "t",
+      projectId: "p",
+      environmentId: "e",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.issues.join(" ")).toMatch(/blocked|loopback|link-local|refus/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
 });

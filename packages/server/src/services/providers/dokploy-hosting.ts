@@ -3,6 +3,7 @@ import type {
   ProviderConfigCheck,
   ProvisionResult,
 } from "./types.js";
+import { assertSafeProviderUrl, BlockedOutboundHostError } from "../ssrf-guard.js";
 
 /**
  * Dokploy's trpc-openapi handler returns procedures either bare or wrapped
@@ -87,6 +88,15 @@ export class DokployHostingProvider implements HostingProvider {
     // 2. environment.one?environmentId=... → env exists + in caller's org,
     //    and its returned project.projectId matches the configured one.
     try {
+      try {
+        await assertSafeProviderUrl(baseUrl);
+      } catch (e) {
+        if (e instanceof BlockedOutboundHostError) {
+          return { ok: false, issues: [e.message] };
+        }
+        throw e;
+      }
+
       const tokenProbe = await fetch(`${baseUrl}/api/project.all`, { headers });
       if (tokenProbe.status === 401) {
         return { ok: false, issues: ["Dokploy API token rejected — check apiToken"] };
