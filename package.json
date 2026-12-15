@@ -21,5 +21,11 @@
     "oxlint": "1.66.0",
     "tsc-alias": "1.8.17",
     "vite-tsconfig-paths": "6.1.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "astro>vite": "7.3.8",
+      "vitest>vite": "7.3.8"
+    }
   }
 }
